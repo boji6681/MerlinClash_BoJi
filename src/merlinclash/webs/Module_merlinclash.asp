@@ -6638,6 +6638,7 @@ function getaclconfigsmax(){
 											<p>2.版本号：20260803（修正DNS并支持Vless等功能）</p>
 											<p>3.本插件固件版本为≥B5.1.9 才适合使用</p>
 											<p>4.安装前请先卸载设备中已安装的Merlin Clash，并在重启路由器后安装本插件。</p>
+											<p id="dingyue2" style="display:none"></p>
 											<p id="showmsg1"></p>
 											<p id="showmsg2"></p>
 											<p id="showmsg3"></p>

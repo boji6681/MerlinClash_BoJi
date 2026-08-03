@@ -13,7 +13,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = REPO_ROOT / "src" / "merlinclash"
 PACKAGE = REPO_ROOT / "release" / "MerlinClash_BoJi.tar.gz"
-PACKAGE_SHA256 = "C066A0602BF2664A750BBB7C567FE024418885D48626B2F6A2555DF2DAD0920D"
+PACKAGE_SHA256 = "77CB4F5B5A94CE0CA38671409B5495274CE5E26FD639DD911A6F9140E935F1AC"
 
 
 def sha256_file(path: Path) -> str:
@@ -52,7 +52,9 @@ def validate() -> dict[str, object]:
         "version": version == "20260803",
         "page_title": '<div class="formfonttitle">Merlin Clash V5</div>' in web,
         "current_intro": "Ai修正版" in web and "版本号：20260803" in web,
+        "intro_runtime_anchor": '<p id="dingyue2" style="display:none"></p>' in web,
         "core_display": 'dbus set merlinclash_clash_version="Meta v1.14.5 ARMv5"' in installer,
+        "software_center_name": 'dbus set softcenter_module_merlinclash_name="Merlin Clash"' in installer,
         "boji_menu": web.count('>波吉专用</option>') == 2,
         "boji_prefix": converter.count('_name="BoJi_"') == 5,
         "boji_groups": groups == {"🚀节点选择", "♻️自动选择", "🔯故障转移"},
@@ -73,7 +75,8 @@ def validate() -> dict[str, object]:
             "MAX_WAIT=1800" in restart_update
             and "订阅更新完成时已重启Clash，跳过重复重启" in restart_update
         ),
-        "neutral_dns_backup": "yaml_dns_backup" in installer,
+        "dns_backup_baseline": "yaml_dns_backup_20260727" in installer,
+        "legacy_core_permission": "[ -f /jffs/softcenter/merlinclash/core/clash.meta-linux-arm-v1.10.0.gz ] && chmod 644" in installer,
         "build_info": (SOURCE_ROOT / "BUILD_INFO.txt").is_file(),
         "package_present": PACKAGE.is_file(),
         "package_unchanged": PACKAGE.is_file() and sha256_file(PACKAGE) == PACKAGE_SHA256,

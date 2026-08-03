@@ -302,7 +302,7 @@ install_now(){
 	  cp -rf /tmp/merlinclash/yaml_dns/* /jffs/softcenter/merlinclash/yaml_dns/
   else
 	  # Preserve the existing Redir-Host templates once so local edits remain recoverable.
-	  DNS_PATCH_BACKUP=/jffs/softcenter/merlinclash/yaml_dns_backup
+	  DNS_PATCH_BACKUP=/jffs/softcenter/merlinclash/yaml_dns_backup_20260727
 	  mkdir -p "$DNS_PATCH_BACKUP"
 	  for dns_template in redirhost.yaml rhbypass.yaml; do
 		  if [ -f "/jffs/softcenter/merlinclash/yaml_dns/$dns_template" ] && [ ! -f "$DNS_PATCH_BACKUP/$dns_template" ]; then
@@ -326,6 +326,7 @@ install_now(){
 	echo_date "为新文件赋权..."
 	chmod 755 /jffs/softcenter/bin/clash
 	chmod 644 /jffs/softcenter/merlinclash/core/clash.meta-linux-armv5-v1.14.5.gz
+	[ -f /jffs/softcenter/merlinclash/core/clash.meta-linux-arm-v1.10.0.gz ] && chmod 644 /jffs/softcenter/merlinclash/core/clash.meta-linux-arm-v1.10.0.gz
 	chmod 755 /jffs/softcenter/merlinclash/Country.mmdb
 	chmod 755 /jffs/softcenter/merlinclash/yaml_basic/*
 	chmod 755 /jffs/softcenter/merlinclash/yaml_dns/*
@@ -431,6 +432,7 @@ install_now(){
 	dbus set merlinclash_sbrac_patch="SBRAC3200P-R1"
 	dbus set softcenter_module_merlinclash_install="1"
 	dbus set softcenter_module_merlinclash_version="$CUR_VERSION"
+	dbus set softcenter_module_merlinclash_name="Merlin Clash"
 	dbus set softcenter_module_merlinclash_title="Merlin Clash"
 	dbus set softcenter_module_merlinclash_description="Merlin Clash:一个基于规则的代理程序，支持多种协议~" 
 	# The fixed archive checksum above identifies the bundled ARMv5 v1.14.5 core.
