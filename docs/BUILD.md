@@ -23,7 +23,7 @@ sh -n src/merlinclash/clash/clashconfig.sh
 只有在明确需要新安装包时才执行：
 
 ```bash
-python tools/build_package.py --output release/MerlinClash_BoJi.tar.gz
+python tools/build_package.py --output release/MerlinClash_BoJi_v1.tar.gz
 ```
 
 构建器从 `src/merlinclash/` 读取当前源码，生成顶层目录为 `merlinclash/` 的确定性 `tar.gz`，不会覆盖已经存在的文件。

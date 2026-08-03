@@ -432,7 +432,7 @@ install_now(){
 	dbus set merlinclash_sbrac_patch="SBRAC3200P-R1"
 	dbus set softcenter_module_merlinclash_install="1"
 	dbus set softcenter_module_merlinclash_version="$CUR_VERSION"
-	dbus set softcenter_module_merlinclash_name="Merlin Clash"
+	dbus set softcenter_module_merlinclash_name="merlinclash"
 	dbus set softcenter_module_merlinclash_title="Merlin Clash"
 	dbus set softcenter_module_merlinclash_description="Merlin Clash:一个基于规则的代理程序，支持多种协议~" 
 	# The fixed archive checksum above identifies the bundled ARMv5 v1.14.5 core.
@@ -485,6 +485,10 @@ install_now(){
 	set_skin
 	cp -f "$INSTALL_LOG" /jffs/softcenter/merlinclash/logs/install.log
 	ln -sf /jffs/softcenter/merlinclash/logs/install.log /tmp/upload/merlinclash_install.log
+
+	# ks_tar_install.sh writes fallback title/version values after this script
+	# exits. Repair those display fields once the outer installer has finished.
+	/bin/sh /jffs/softcenter/scripts/clash_postinstall_metadata.sh >/dev/null 2>&1 &
 
 }
 install(){

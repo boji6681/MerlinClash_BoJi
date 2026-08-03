@@ -12,8 +12,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = REPO_ROOT / "src" / "merlinclash"
-PACKAGE = REPO_ROOT / "release" / "MerlinClash_BoJi.tar.gz"
-PACKAGE_SHA256 = "77CB4F5B5A94CE0CA38671409B5495274CE5E26FD639DD911A6F9140E935F1AC"
+PACKAGE = REPO_ROOT / "release" / "MerlinClash_BoJi_v1.tar.gz"
+PACKAGE_SHA256 = "43A8B06E931C2F2CACF7D9A4E76540AECB145B1991294CF47EC8428248F1C290"
 
 
 def sha256_file(path: Path) -> str:
@@ -32,6 +32,7 @@ def validate() -> dict[str, object]:
     version = text("version").strip()
     web = text("webs/Module_merlinclash.asp")
     installer = text("install.sh")
+    postinstall_metadata = text("scripts/clash_postinstall_metadata.sh")
     converter = text("scripts/clash_online_yaml4.sh")
     regular_update = text("scripts/clash_regular_update.sh")
     restart_update = text("scripts/clash_restart_update.sh")
@@ -54,7 +55,13 @@ def validate() -> dict[str, object]:
         "current_intro": "Ai修正版" in web and "版本号：20260803" in web,
         "intro_runtime_anchor": '<p id="dingyue2" style="display:none"></p>' in web,
         "core_display": 'dbus set merlinclash_clash_version="Meta v1.14.5 ARMv5"' in installer,
-        "software_center_name": 'dbus set softcenter_module_merlinclash_name="Merlin Clash"' in installer,
+        "software_center_module_id": 'dbus set softcenter_module_merlinclash_name="merlinclash"' in installer,
+        "software_center_postinstall_fix": (
+            '/bin/sh /jffs/softcenter/scripts/clash_postinstall_metadata.sh' in installer
+            and 'sleep 5' in postinstall_metadata
+            and 'dbus set softcenter_module_merlinclash_title="Merlin Clash"' in postinstall_metadata
+            and 'dbus set softcenter_module_merlinclash_version="20260803"' in postinstall_metadata
+        ),
         "boji_menu": web.count('>波吉专用</option>') == 2,
         "boji_prefix": converter.count('_name="BoJi_"') == 5,
         "boji_groups": groups == {"🚀节点选择", "♻️自动选择", "🔯故障转移"},

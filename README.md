@@ -21,6 +21,7 @@
 7. Redir 与 TProxy-TCP 模式阻断客户端 QUIC，避免 UDP/443 绕过透明代理。
 8. 每天06:00更新全部可订阅配置；每天06:10重启插件。
 9. 安装日志保存在插件日志页面中。
+10. 离线安装完成后自动校正软件中心显示标题和版本，避免被外层安装器回退为 `merlinclash` 与 `0.1`。
 
 ## 目录
 
@@ -30,7 +31,7 @@
 - `docs/INSTALL.md`：安装和使用要求。
 - `docs/BUILD.md`：本地构建与验证方法。
 - `docs/FEATURES.md`：当前功能说明。
-- `release/MerlinClash_BoJi.tar.gz`：保留的当前离线安装包。
+- `release/MerlinClash_BoJi_v1.tar.gz`：当前离线安装包。
 
 ## 快速验证
 
@@ -41,7 +42,7 @@ python tools/verify_source.py
 仅在明确需要生成新离线包时执行：
 
 ```bash
-python tools/build_package.py --output release/MerlinClash_BoJi.tar.gz
+python tools/build_package.py --output release/MerlinClash_BoJi_v1.tar.gz
 ```
 
 安装前请阅读 [安装说明](docs/INSTALL.md)。第三方组件及授权状态见 [THIRD_PARTY_REVIEW.md](THIRD_PARTY_REVIEW.md) 和 [NOTICE.md](NOTICE.md)。
