@@ -1,0 +1,144 @@
+#!/bin/sh
+
+# Merlin Clash v1.14.5 ARMv5 core launcher.
+# The core stays compressed on JFFS and is expanded only into /tmp.
+
+CORE_ROOT=/jffs/softcenter/merlinclash/core
+CANDIDATE_ARCHIVE="$CORE_ROOT/clash.meta-linux-armv5-v1.14.5.gz"
+CANDIDATE_ROOT=/tmp/merlinclash-core-v1.14.5
+CANDIDATE_BIN="$CANDIDATE_ROOT/clash"
+ACTIVE_FILE=/tmp/merlinclash_core_active
+LOG_FILE=/tmp/upload/merlinclash_log.txt
+CANDIDATE_MD5=361f7695838b1ea311e1584457da9924
+
+log_core() {
+	mkdir -p /tmp/upload
+	echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOG_FILE"
+}
+
+extract_core() {
+	archive=$1
+	binary=$2
+	runtime_root=$3
+	expected_md5=$4
+	version_pattern=$5
+
+	mkdir -p "$runtime_root" || return 1
+	[ -s "$archive" ] || return 1
+	archive_md5=$(md5sum "$archive" 2>/dev/null | awk '{print $1}')
+	[ "$archive_md5" = "$expected_md5" ] || return 1
+	gzip -t "$archive" >/dev/null 2>&1 || return 1
+
+	if [ ! -x "$binary" ] || ! "$binary" -v 2>/dev/null | grep -q "$version_pattern"; then
+		rm -f "$runtime_root/clash.new"
+		gzip -dc "$archive" > "$runtime_root/clash.new" || return 1
+		chmod 755 "$runtime_root/clash.new" || return 1
+		"$runtime_root/clash.new" -v 2>/dev/null | grep -q "$version_pattern" || return 1
+		mv -f "$runtime_root/clash.new" "$binary" || return 1
+	fi
+	return 0
+}
+
+prepare_candidate() {
+	extract_core "$CANDIDATE_ARCHIVE" "$CANDIDATE_BIN" "$CANDIDATE_ROOT" \
+		"$CANDIDATE_MD5" "v1.14.5"
+}
+
+candidate_failure() {
+	reason=$1
+	rm -f "$ACTIVE_FILE"
+	log_core "Mihomo v1.14.5 ARMv5 core refused to start: $reason"
+	exit 127
+}
+
+prepare_candidate ||
+	candidate_failure "candidate archive, checksum, extraction, or version check failed"
+
+if [ "$1" = "-v" ] || [ "$1" = "--version" ]; then
+	echo "v1.14.5" > "$ACTIVE_FILE"
+	exec "$CANDIDATE_BIN" "$@"
+fi
+
+ORIGINAL_CONFIG=
+PROFILE_DIR=/jffs/softcenter/merlinclash
+TEST_MODE=0
+previous=
+for argument in "$@"; do
+	if [ "$previous" = "-f" ]; then
+		ORIGINAL_CONFIG=$argument
+	fi
+	if [ "$previous" = "-d" ]; then
+		PROFILE_DIR=$argument
+	fi
+	case "$argument" in
+		-f=*) ORIGINAL_CONFIG=${argument#-f=} ;;
+		-d=*) PROFILE_DIR=${argument#-d=} ;;
+		-t) TEST_MODE=1 ;;
+	esac
+	previous=$argument
+done
+
+if [ -z "$ORIGINAL_CONFIG" ] || [ ! -f "$ORIGINAL_CONFIG" ]; then
+	echo "v1.14.5" > "$ACTIVE_FILE"
+	exec "$CANDIDATE_BIN" "$@"
+fi
+
+RUNTIME_CONFIG="$CANDIDATE_ROOT/runtime.yaml"
+DNS_POLICY_GROUP=$(awk '
+	{
+		line=$0
+		sub(/^[[:space:]]*-[[:space:]]*/, "", line)
+		sub(/^[\047\042]/, "", line)
+		if (line ~ /^(MATCH|FINAL),/) {
+			sub(/^(MATCH|FINAL),/, "", line)
+			sub(/[\047\042][[:space:]]*$/, "", line)
+			sub(/[[:space:]]*#.*/, "", line)
+			sub(/^[[:space:]]*/, "", line)
+			sub(/[[:space:]]*$/, "", line)
+			policy=line
+		}
+	}
+	END { print policy }
+' "$ORIGINAL_CONFIG")
+if [ -z "$DNS_POLICY_GROUP" ]; then
+	if grep -q 'name:[[:space:]]*[\047\042]*🚀节点选择' "$ORIGINAL_CONFIG"; then
+		DNS_POLICY_GROUP="🚀节点选择"
+	else
+		DNS_POLICY_GROUP="GLOBAL"
+	fi
+fi
+DNS_POLICY_GROUP_ESCAPED=$(printf '%s' "$DNS_POLICY_GROUP" | sed 's/[\\&|]/\\&/g')
+sed \
+	-e '/^[[:space:]]*tfo:[[:space:]]*true[[:space:]]*$/d' \
+	-e 's/,[[:space:]]*tfo:[[:space:]]*true//g' \
+	-e 's/tfo:[[:space:]]*true,[[:space:]]*//g' \
+	-e "s|#RULES|#$DNS_POLICY_GROUP_ESCAPED|g" \
+	"$ORIGINAL_CONFIG" > "$RUNTIME_CONFIG" ||
+	candidate_failure "failed to create the temporary v1.14.5-compatible YAML"
+
+"$CANDIDATE_BIN" -t -d "$PROFILE_DIR" -f "$RUNTIME_CONFIG" \
+	>/tmp/merlinclash_core_test.log 2>&1 ||
+	candidate_failure "current YAML failed the v1.14.5 configuration test"
+
+if [ "$TEST_MODE" = "1" ]; then
+	echo "v1.14.5" > "$ACTIVE_FILE"
+	exec "$CANDIDATE_BIN" -t -d "$PROFILE_DIR" -f "$RUNTIME_CONFIG"
+fi
+
+# A two-second probe catches immediate faults before the normal start. The
+# persistent subscription YAML and compressed candidate archive stay intact.
+"$CANDIDATE_BIN" -d "$PROFILE_DIR" -f "$RUNTIME_CONFIG" \
+	>/tmp/merlinclash_core_probe.log 2>&1 &
+probe_pid=$!
+sleep 2
+if kill -0 "$probe_pid" >/dev/null 2>&1; then
+	kill "$probe_pid" >/dev/null 2>&1
+	wait "$probe_pid" >/dev/null 2>&1
+	sleep 1
+	echo "v1.14.5" > "$ACTIVE_FILE"
+	log_core "Mihomo v1.14.5 ARMv5 probe passed; TFO disabled and DNS proxy fragments routed through $DNS_POLICY_GROUP"
+	exec "$CANDIDATE_BIN" -d "$PROFILE_DIR" -f "$RUNTIME_CONFIG"
+fi
+
+wait "$probe_pid" >/dev/null 2>&1
+candidate_failure "candidate exited during the startup probe"

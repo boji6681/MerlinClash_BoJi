@@ -1,0 +1,16 @@
+Merlin Clash V5
+
+Version: 20260803
+Target: ASUS SBRAC3200P-R1, ARM, firmware B5.1.9 or newer
+Core: Mihomo Meta v1.14.5 ARMv5
+
+Runtime behavior:
+- The compressed ARMv5 core is extracted to /tmp before startup.
+- Core integrity and version are checked during installation and startup.
+- Unsupported TFO fields are removed only from the temporary runtime YAML.
+- Direct Clash-Yaml downloads use a compatible User-Agent and preserve VLESS nodes.
+- DNS proxy fragments in the temporary runtime YAML follow the active final policy group.
+- Persisted subscription YAML files are not modified by runtime compatibility handling.
+- The BoJi converter template contains 387 rules and 3 custom policy groups.
+- Scheduled subscription update runs at 06:00 and plugin restart runs at 06:10.
+

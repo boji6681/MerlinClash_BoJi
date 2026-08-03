@@ -1,0 +1,39 @@
+name: 实机问题报告
+description: 报告安装、DNS、QUIC 或卸载问题；请先脱敏。
+title: "[Device] "
+labels:
+  - device-test
+body:
+  - type: markdown
+    attributes:
+      value: 请勿提交订阅 URL、令牌、密码、Cookie 或面板 secret。
+  - type: input
+    id: model
+    attributes:
+      label: 路由器型号与固件版本
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志
+      description: 删除订阅地址、节点地址、密码和令牌。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 问题分类
+      options:
+        - 离线安装
+        - DNS
+        - QUIC/UDP
+        - TProxy
+        - 卸载残留
+        - 其他
+    validations:
+      required: true

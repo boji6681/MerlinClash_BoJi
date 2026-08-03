@@ -1,0 +1,23 @@
+name: verify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify current source and key logic
+        run: python tools/verify_source.py
+      - name: Check shell syntax
+        run: |
+          sh -n src/merlinclash/install.sh
+          sh -n src/merlinclash/uninstall.sh
+          sh -n src/merlinclash/clash/clashconfig.sh

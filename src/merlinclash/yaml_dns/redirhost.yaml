@@ -1,0 +1,100 @@
+dns:
+  enable: true
+  ipv6: false
+  listen: :23453
+  # Keep DoH on TCP. HTTP/3 would use UDP/443 and can bypass Redir/TProxy-TCP.
+  prefer-h3: false
+  # DNS transports follow Clash rules. Proxy node bootstrap stays on the
+  # encrypted mainland resolvers below to avoid a DNS/proxy dependency loop.
+  respect-rules: true
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  proxy-server-nameserver:
+    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query
+  enhanced-mode: redir-host
+  # Sensitive domains bypass the potentially polluted mainland answer and
+  # are resolved by Cloudflare DoH through the selected Clash rule/proxy.
+  nameserver-policy:
+    '+.openai.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.chatgpt.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.oaistatic.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.oaiusercontent.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.anthropic.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.claude.ai': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.google.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.googleapis.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.gstatic.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.youtube.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.ytimg.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.github.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.githubusercontent.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.x.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.twitter.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.t.co': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.telegram.org': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.facebook.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.fbcdn.net': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.instagram.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.cdninstagram.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.whatsapp.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.whatsapp.net': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.discord.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.discordapp.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.netflix.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.netflix.net': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.nflxext.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.nflximg.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.nflxvideo.net': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.fast.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+    '+.cloudflare.com': ['https://1.1.1.1/dns-query#RULES', 'https://1.0.0.1/dns-query#RULES']
+  nameserver:
+    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query
+  fallback:
+    - https://1.1.1.1/dns-query#RULES
+    - https://1.0.0.1/dns-query#RULES
+  fallback-filter:
+    geoip: true
+    geoip-code: CN
+    ipcidr:
+      - 240.0.0.0/4
+    domain:
+      #NetFlix
+      - '+.netflix.com.edgesuite.net'
+      - '+.fast.com'
+      - '+.netflix.com'
+      - '+.netflix.net'
+      - '+.netflixdnstest0.com'
+      - '+.netflixdnstest1.com'
+      - '+.netflixdnstest2.com'
+      - '+.netflixdnstest3.com'
+      - '+.netflixdnstest4.com'
+      - '+.netflixdnstest5.com'
+      - '+.netflixdnstest6.com'
+      - '+.netflixdnstest7.com'
+      - '+.netflixdnstest8.com'
+      - '+.netflixdnstest9.com'
+      - '+.nflxext.com'
+      - '+.nflximg.com'
+      - '+.nflximg.net'
+      - '+.nflxso.net'
+      - '+.nflxvideo.net'
+      #Linkedin
+      - '+.linkedin.com'
+      - '+.licdn.com'
+      #proxy
+      - '+.renzhe.cloud'
+      - '+.nivod4.tv'
+      - '+.nivodz.com'
+      - '+.cloudflare.com'
+      - '+.onetrust.com'
+      - '+.plausible.io'
+      - '+.fhjasokiwq.com'
+      - '+.recaptcha.net'
+      - '+.biggggg.com'
+      - '+.newpppp.com'
+      - '+.ofalibi.com'
+      
+
