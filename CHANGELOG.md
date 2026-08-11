@@ -1,5 +1,17 @@
 # Current Release
 
+## MerlinClash_BoJi_V1
+
+- 基于公开仓库 `main` 提交 `95c556d6f2fb4ee8ba06b9b547cc069d0b7c7b66` 创建独立分支，不修改 `main`。
+- Mihomo Meta v1.14.5 ARMv5 内核与 ARM SubConverter 二进制保持原字节。
+- 本地 SubConverter 转换在生成配置前排除 Hysteria2/TUIC，保留 VLESS，并继续使用“波吉专用”与 `BoJi_` 前缀。
+- Clash-Yaml 直下载遇到 Hysteria2/TUIC 时自动用同一订阅地址和波吉三分组模板生成兼容配置；兼容 YAML 保持原样。
+- 原样或重建配置都必须通过 Mihomo v1.14.5 导入前测试；重建结果还必须通过协议残留和 N/N+1/N 分组覆盖检查。
+- 任一检查失败都拒绝导入并保留旧配置；订阅流程增加单实例锁、同步预处理和脱敏诊断。
+- 保留 `clash_postinstall_metadata.sh` 软件中心标题/版本修复，以及未修复的无害 `music` ipset 清理提示。
+- 首页固定说明中的“Ai修正版”链接到公开仓库，固件范围显示为 B5.1.2 至 B5.1.9；外部 Gist 动态公告不变。
+- 独立离线包：`MerlinClash_BoJi_20260812_V1.tar.gz`，17,266,703 字节，SHA-256 `A0AB32F27FF8AEB52760FD2C6CC0F68D29EEFF74B6D2F3D5E4E7C4C7559ECD64`。
+
 ## 20260803
 
 - 软件中心名称为 `Merlin Clash`，页面标题为 `Merlin Clash V5`。

@@ -12,6 +12,11 @@ echo_date(){
 MODEL=
 DIR=$(cd $(dirname $0); pwd)
 module=${DIR##*/}
+BOJI_FILTER_SOURCE=${DIR}/subconverter/snippets/core_v1145_compat_filter.js
+BOJI_PREF_SOURCE=${DIR}/subconverter/pref.example.toml
+BOJI_FILTER_EXPECTED_MD5=a1f51a8a42377a0aeff98b08d9a7326d
+DIRECT_YAML_SOURCE=${DIR}/scripts/clash_online_yaml.sh
+DIRECT_YAML_EXPECTED_MD5=509a8b39241d312ea28a0888b6cf817f
 LINUX_VER=$(uname -r|awk -F"." '{print $1$2}')
 mcinstall=$(dbus get softcenter_module_merlinclash_install)
 me=$(dbus get merlinclash_enable)
@@ -78,6 +83,49 @@ set_skin(){
 	fi
 }
 
+read_enable_filter_value(){
+	sed -n 's/^[[:space:]]*enable_filter[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$1" | head -n 1
+}
+
+read_ruleset_limit_value(){
+	sed -n 's/^[[:space:]]*max_allowed_rulesets[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$1" | head -n 1
+}
+
+validate_boji_v1_package_inputs(){
+	if [ ! -s "$DIRECT_YAML_SOURCE" ]; then
+		echo_date "BoJi V1安装前校验失败：安装包内缺少Clash-Yaml兼容下载脚本。"
+		return 1
+	fi
+	DIRECT_YAML_SOURCE_MD5_LINE=$(md5sum "$DIRECT_YAML_SOURCE" 2>/dev/null)
+	DIRECT_YAML_SOURCE_MD5=${DIRECT_YAML_SOURCE_MD5_LINE%% *}
+	if [ "$DIRECT_YAML_SOURCE_MD5" != "$DIRECT_YAML_EXPECTED_MD5" ]; then
+		echo_date "BoJi V1安装前校验失败：Clash-Yaml兼容脚本校验值异常，期望${DIRECT_YAML_EXPECTED_MD5}，实际${DIRECT_YAML_SOURCE_MD5:-无法读取}。"
+		return 1
+	fi
+	if [ ! -s "$BOJI_FILTER_SOURCE" ]; then
+		echo_date "BoJi V1安装前校验失败：安装包内缺少内核兼容过滤脚本。"
+		return 1
+	fi
+	BOJI_FILTER_SOURCE_MD5_LINE=$(md5sum "$BOJI_FILTER_SOURCE" 2>/dev/null)
+	BOJI_FILTER_SOURCE_MD5=${BOJI_FILTER_SOURCE_MD5_LINE%% *}
+	if [ "$BOJI_FILTER_SOURCE_MD5" != "$BOJI_FILTER_EXPECTED_MD5" ]; then
+		echo_date "BoJi V1安装前校验失败：过滤脚本校验值异常，期望${BOJI_FILTER_EXPECTED_MD5}，实际${BOJI_FILTER_SOURCE_MD5:-无法读取}。"
+		return 1
+	fi
+	BOJI_SOURCE_TOKEN=$(sed -n 's/^[[:space:]]*api_access_token[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$BOJI_PREF_SOURCE" | head -n 1)
+	BOJI_SOURCE_GLOBAL_FILTER=$(read_enable_filter_value "$BOJI_PREF_SOURCE")
+	if [ "$BOJI_SOURCE_TOKEN" != "password" ]; then
+		echo_date "BoJi V1安装前校验失败：安装包内SubConverter访问令牌不是预期值。"
+		return 1
+	fi
+	if [ "$BOJI_SOURCE_GLOBAL_FILTER" != "false" ]; then
+		echo_date "BoJi V1安装前校验失败：安装包内SubConverter全局过滤状态为${BOJI_SOURCE_GLOBAL_FILTER:-未读取}，应为false。"
+		return 1
+	fi
+	echo_date "BoJi V1安装前校验通过：Clash-Yaml兼容脚本、过滤脚本及SubConverter配置完整。"
+	return 0
+}
+
 exit_install(){
 	local state=$1
 	case $state in
@@ -112,9 +160,14 @@ install_now(){
 		#[ -f "/jffs/softcenter/merlinclash/clashconfig.sh" ] && sh /jffs/softcenter/merlinclash/clashconfig.sh stop
 		exit_install 0
 	fi
+	if ! validate_boji_v1_package_inputs; then
+		echo_date "安装包内容未通过预检，未清理现有Merlin Clash文件。"
+		echo "XU6J03M6"
+		exit 1
+	fi
   
 	echo_date "清理旧文件"
-	# 关闭策略组状态记忆，并清理可能残留的任务与进程。
+	# 本版本彻底关闭策略组状态记忆，并清理旧版本遗留任务与进程。
 	sed -i '/autosermark/d' /var/spool/cron/crontabs/* >/dev/null 2>&1
 	dbus set merlinclash_recordbycron="0"
 	for node_mark_pid in $(ps | grep clash_node_mark.sh | grep -v grep | awk '{print $1}'); do
@@ -158,7 +211,7 @@ install_now(){
 	rm -rf /jffs/softcenter/bin/subconverter
 	rm -rf /jffs/softcenter/merlinclash/subconverter/subconverter
 	rm -rf /jffs/softcenter/merlinclash/subconverter/rules/ACL4SSR/
-	# 内置转换模板必须整体替换，避免已有安装残留不符合当前结构的模板。
+	# 内置转换模板必须整体替换，避免升级安装残留旧版多分组模板。
 	# 用户上传的模板位于 customconfig，不在此清理范围内。
 	rm -rf /jffs/softcenter/merlinclash/subconverter/ruleconfig
 	#------subconverter--------
@@ -246,25 +299,38 @@ install_now(){
 	BOJI_RULE_TARGET=/jffs/softcenter/merlinclash/subconverter/ruleconfig/ACL4SSR_Online_Mini_MultiCountry.ini
 	BOJI_RULE_BACKUP=/jffs/softcenter/merlinclash/conf/ACL4SSR_Online_Mini_MultiCountry_BoJi.ini
 	BOJI_PREF_TARGET=/jffs/softcenter/merlinclash/subconverter/pref.example.toml
-	mkdir -p /jffs/softcenter/merlinclash/subconverter/ruleconfig
+	BOJI_FILTER_TARGET=/jffs/softcenter/merlinclash/subconverter/snippets/core_v1145_compat_filter.js
+	if ! mkdir -p /jffs/softcenter/merlinclash/subconverter/ruleconfig \
+		/jffs/softcenter/merlinclash/subconverter/snippets; then
+		echo_date "波吉专用目录创建失败，安装已终止！"
+		echo "XU6J03M6"
+		exit 1
+	fi
 	cp -f "$BOJI_RULE_SOURCE" "$BOJI_RULE_TARGET"
+	if ! cp -f "$BOJI_FILTER_SOURCE" "$BOJI_FILTER_TARGET"; then
+		echo_date "波吉专用兼容过滤脚本复制失败，安装已终止！"
+		echo "XU6J03M6"
+		exit 1
+	fi
 	BOJI_FIRST_HEX=$(od -An -tx1 -N3 "$BOJI_RULE_TARGET" 2>/dev/null | tr -d ' \n')
 	BOJI_FIRST_LINE=$(sed -n '1p' "$BOJI_RULE_TARGET" | tr -d '\r')
 	BOJI_CR=$(printf '\r')
 	BOJI_GROUP_COUNT=$(grep -c '^custom_proxy_group=' "$BOJI_RULE_TARGET")
 	BOJI_RULE_COUNT=$(grep -c '^ruleset=' "$BOJI_RULE_TARGET")
-	BOJI_RULESET_LIMIT=$(sed -n 's/^[[:space:]]*max_allowed_rulesets[[:space:]]*=[[:space:]]*//p' "$BOJI_PREF_TARGET" | head -n 1 | tr -d '[:space:]')
+	BOJI_RULESET_LIMIT=$(read_ruleset_limit_value "$BOJI_PREF_TARGET")
 	BOJI_SUBSCRIPTION_PROXY=$(sed -n 's/^[[:space:]]*proxy_subscription[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$BOJI_PREF_TARGET" | head -n 1)
+	BOJI_API_ACCESS_TOKEN=$(sed -n 's/^[[:space:]]*api_access_token[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$BOJI_PREF_TARGET" | head -n 1)
+	BOJI_GLOBAL_FILTER=$(read_enable_filter_value "$BOJI_PREF_TARGET")
 	if [ "$BOJI_FIRST_HEX" = "efbbbf" ] || [ "$BOJI_FIRST_LINE" != "[custom]" ] || grep -q "$BOJI_CR" "$BOJI_RULE_TARGET" || [ "$BOJI_GROUP_COUNT" != "3" ] || [ "$BOJI_RULE_COUNT" != "387" ] || ! grep -q 'https://www.apple.com/library/test/success.html' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.1\.1\.1/32,no-resolve$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.0\.0\.1/32,no-resolve$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]FINAL$' "$BOJI_RULE_TARGET" || grep -q '^ruleset=GLOBAL,\[\]FINAL$' "$BOJI_RULE_TARGET"; then
 		echo_date "波吉专用模板安装校验失败：自定义分组${BOJI_GROUP_COUNT}/3，规则${BOJI_RULE_COUNT}/387、可信DNS或代理兜底规则缺失"
 		echo_date "模板编码要求：无UTF-8 BOM、首行为[custom]、仅LF换行；检测首字节${BOJI_FIRST_HEX}。"
-		echo_date "为防止继续生成不符合当前结构的配置，安装已终止！"
+		echo_date "为防止继续生成旧版多分组配置，安装已终止！"
 		echo "XU6J03M6"
 		exit 1
 	fi
 	if ! echo "$BOJI_RULESET_LIMIT" | grep -q '^[0-9][0-9]*$' || { [ "$BOJI_RULESET_LIMIT" -ne 0 ] && [ "$BOJI_RULESET_LIMIT" -lt "$BOJI_RULE_COUNT" ]; }; then
 		echo_date "波吉专用模板安装校验失败：SubConverter规则集上限${BOJI_RULESET_LIMIT:-未设置}，低于模板规则数${BOJI_RULE_COUNT}"
-		echo_date "为防止定制模板被拒绝后回退到非当前分组结构，安装已终止！"
+		echo_date "为防止定制模板被拒绝后回退到旧版13分组，安装已终止！"
 		echo "XU6J03M6"
 		exit 1
 	fi
@@ -274,9 +340,31 @@ install_now(){
 		echo "XU6J03M6"
 		exit 1
 	fi
+	if [ "$BOJI_API_ACCESS_TOKEN" != "password" ]; then
+		echo_date "波吉专用内核兼容过滤安装校验失败：SubConverter访问令牌不是预期值。"
+		echo "XU6J03M6"
+		exit 1
+	fi
+	if [ "$BOJI_GLOBAL_FILTER" != "false" ]; then
+		echo_date "波吉专用内核兼容过滤安装校验失败：全局过滤状态为${BOJI_GLOBAL_FILTER:-未读取}，应为false。"
+		echo "XU6J03M6"
+		exit 1
+	fi
+	if [ ! -s "$BOJI_FILTER_TARGET" ]; then
+		echo_date "波吉专用内核兼容过滤安装校验失败：目标过滤脚本不存在或为空。"
+		echo "XU6J03M6"
+		exit 1
+	fi
+	BOJI_FILTER_TARGET_MD5_LINE=$(md5sum "$BOJI_FILTER_TARGET" 2>/dev/null)
+	BOJI_FILTER_TARGET_MD5=${BOJI_FILTER_TARGET_MD5_LINE%% *}
+	if [ "$BOJI_FILTER_TARGET_MD5" != "$BOJI_FILTER_EXPECTED_MD5" ]; then
+		echo_date "波吉专用内核兼容过滤安装校验失败：目标脚本校验值${BOJI_FILTER_TARGET_MD5:-无法读取}，期望${BOJI_FILTER_EXPECTED_MD5}。"
+		echo "XU6J03M6"
+		exit 1
+	fi
 	cp -f "$BOJI_RULE_TARGET" "$BOJI_RULE_BACKUP"
 	chmod 644 "$BOJI_RULE_BACKUP"
-	echo_date "波吉专用模板安装校验通过：3个自定义分组 + 内置GLOBAL，387条规则，可信DNS及FINAL强制代理，SubConverter规则集上限${BOJI_RULESET_LIMIT}"
+	echo_date "波吉专用模板安装校验通过：3个自定义分组 + 内置GLOBAL，387条规则，可信DNS及FINAL强制代理，SubConverter规则集上限${BOJI_RULESET_LIMIT}，已安装v1.14.5协议兼容过滤"
 	[ ! -L "/jffs/softcenter/bin/subconverter" ] && ln -sf /jffs/softcenter/merlinclash/subconverter/subconverter /jffs/softcenter/bin/subconverter	
 
 	#koolproxy
@@ -292,7 +380,7 @@ install_now(){
 	if [ "${mcinstall}" == "1" ]; then
 	  rm -rf /tmp/merlinclash/yaml_basic/host
 	  echo_date "----------------------------------------------------------------"
-	  echo_date "检测到已有Merlin Clash安装，开始更新文件..."
+	  echo_date "检测到早期版本的Merlin Clash，开始进行升级安装..."
 	  echo_date "若升级后使用异常，请完全卸载插件，重新进行全新安装！！！"
 	  echo_date "----------------------------------------------------------------"
   fi
@@ -301,7 +389,8 @@ install_now(){
   if [ "${mcinstall}" != "1" ]; then
 	  cp -rf /tmp/merlinclash/yaml_dns/* /jffs/softcenter/merlinclash/yaml_dns/
   else
-	  # Preserve the existing Redir-Host templates once so local edits remain recoverable.
+	  # This repair must update the two Redir-Host templates on an existing
+	  # install. Preserve the pre-patch copies once so local edits are recoverable.
 	  DNS_PATCH_BACKUP=/jffs/softcenter/merlinclash/yaml_dns_backup_20260727
 	  mkdir -p "$DNS_PATCH_BACKUP"
 	  for dns_template in redirhost.yaml rhbypass.yaml; do
@@ -316,6 +405,20 @@ install_now(){
 
 	echo_date "复制相关脚本文件..."	
 	cp -rf /tmp/merlinclash/scripts/* /jffs/softcenter/scripts/
+	DIRECT_YAML_TARGET=/jffs/softcenter/scripts/clash_online_yaml.sh
+	if [ ! -s "$DIRECT_YAML_TARGET" ]; then
+		echo_date "Clash-Yaml兼容脚本安装失败：目标文件不存在或为空。"
+		echo "XU6J03M6"
+		exit 1
+	fi
+	DIRECT_YAML_TARGET_MD5_LINE=$(md5sum "$DIRECT_YAML_TARGET" 2>/dev/null)
+	DIRECT_YAML_TARGET_MD5=${DIRECT_YAML_TARGET_MD5_LINE%% *}
+	if [ "$DIRECT_YAML_TARGET_MD5" != "$DIRECT_YAML_EXPECTED_MD5" ]; then
+		echo_date "Clash-Yaml兼容脚本安装校验失败：目标校验值${DIRECT_YAML_TARGET_MD5:-无法读取}，期望${DIRECT_YAML_EXPECTED_MD5}。"
+		echo "XU6J03M6"
+		exit 1
+	fi
+	echo_date "Clash-Yaml兼容下载脚本安装校验通过。"
 	cp -rf /tmp/merlinclash/install.sh /jffs/softcenter/scripts/merlinclash_install.sh
 	cp -rf /tmp/merlinclash/uninstall.sh /jffs/softcenter/scripts/uninstall_merlinclash.sh
 

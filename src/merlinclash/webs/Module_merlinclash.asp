@@ -6633,10 +6633,10 @@ function getaclconfigsmax(){
 										</div>
 										<div style="margin:10px 0 10px 5px;" class="splitLine"></div>
 										<div class="SimpleNote" id="head_illustrate"><i></i>
-											<p class="ai_revision_title">Ai修正版</p>
+											<p class="ai_revision_title"><a href="https://github.com/boji6681/MerlinClash_BoJi" target="_blank" style="color:inherit;">Ai修正版</a></p>
 											<p>1.版本内核升级到Mihomo Meta v1.14.5 ARMv5</p>
 											<p>2.版本号：20260803（修正DNS并支持Vless等功能）</p>
-											<p>3.本插件固件版本为≥B5.1.9 才适合使用</p>
+											<p>3.本插件适用于固件版本 B5.1.2 至 B5.1.9</p>
 											<p>4.安装前请先卸载设备中已安装的Merlin Clash，并在重启路由器后安装本插件。</p>
 											<p id="dingyue2" style="display:none"></p>
 											<p id="showmsg1"></p>

@@ -5,8 +5,6 @@ eval $(dbus export merlinclash_)
 alias echo_date='echo 【$(date +%Y年%m月%d日\ %X)】:'
 LOG_FILE=/tmp/upload/merlinclash_log.txt
 
-rm -rf /tmp/upload/merlinclash_log.txt
-rm -rf /tmp/upload/*.yaml
 LOCK_FILE=/var/lock/yaml_online_update.lock
 flag=0
 upname=""
@@ -21,6 +19,63 @@ Regularlog=/tmp/upload/merlinclash_regular.log
 #rm -rf $Regularlog
 local_domain=$(nvram get local_domain)
 subconverter_local_addr="127.0.0.1"
+BOJI_CORE_FILTER_FILE=/jffs/softcenter/merlinclash/subconverter/snippets/core_v1145_compat_filter.js
+BOJI_CORE_FILTER_QUERY='filter_script=path%3A%2Fjffs%2Fsoftcenter%2Fmerlinclash%2Fsubconverter%2Fsnippets%2Fcore_v1145_compat_filter.js&token=password'
+
+boji_log(){
+	echo_date "$1" >> "$LOG_FILE"
+	if [ "$updateflag" = "start_regular_update" ]; then
+		echo_date "$1" >> "$Regularlog"
+	fi
+}
+
+redact_subconverter_link(){
+	printf '%s\n' "$1" | sed \
+		-e 's/\([?&]url=\)[^&]*/\1[redacted]/g' \
+		-e 's/\([?&]token=\)[^&]*/\1[redacted]/g'
+}
+
+validate_boji_filter_file(){
+	[ -s "$BOJI_CORE_FILTER_FILE" ] && \
+		grep -Fq 'function filter(node)' "$BOJI_CORE_FILTER_FILE" && \
+		grep -Fq 'type === "HYSTERIA2"' "$BOJI_CORE_FILTER_FILE" && \
+		grep -Fq 'type === "TUIC"' "$BOJI_CORE_FILTER_FILE"
+}
+
+append_boji_core_filter(){
+	[ "$subscription_type" = "4" ] || return 0
+	[ "$_name" = "BoJi_" ] || return 0
+	case "$links" in
+	*'config=ruleconfig%2FACL4SSR_Online_Mini_MultiCountry.ini'*)
+		if ! validate_boji_filter_file; then
+			boji_log "波吉专用兼容过滤脚本缺失或损坏，已停止转换并保留原配置。"
+			return 1
+		fi
+		links="${links}&${BOJI_CORE_FILTER_QUERY}"
+		boji_log "已启用Mihomo v1.14.5兼容过滤：排除Hysteria2和TUIC，保留VLESS。"
+		;;
+	esac
+	return 0
+}
+
+count_boji_incompatible_proxies(){
+	awk '
+		BEGIN { squote=sprintf("%c",39) }
+		/^proxies:[[:space:]]*$/ { seen_proxies=1; in_proxies=1; next }
+		in_proxies && /^[^[:space:]]/ { in_proxies=0 }
+		in_proxies {
+			line=tolower($0)
+			gsub(/"/, "", line)
+			gsub(squote, "", line)
+			if (line ~ /^[[:space:]]+type:[[:space:]]*hysteria2([[:space:]#]|$)/ || line ~ /[{,][[:space:]]*type:[[:space:]]*hysteria2([,}[:space:]#]|$)/) hysteria2++
+			if (line ~ /^[[:space:]]+type:[[:space:]]*tuic([[:space:]#]|$)/ || line ~ /[{,][[:space:]]*type:[[:space:]]*tuic([,}[:space:]#]|$)/) tuic++
+		}
+		END {
+			if (!seen_proxies) exit 2
+			printf "%d:%d", hysteria2+0, tuic+0
+		}
+	' "$1"
+}
 
 get(){
 	a=$(echo $(dbus get $1))
@@ -211,7 +266,7 @@ start_online_update_hnd(){
 	links3=$(get merlinclash_links3)
 	links=$(decode_url_link $links3)
 	merlinc_link=$(echo $links | sed 's/%0A/%7C/g')
-	echo_date "订阅地址是：$merlinc_link" >> $LOG_FILE
+	echo_date "订阅地址已载入（日志已隐藏）" >> $LOG_FILE
 	upname_tmp=$(get merlinclash_uploadrename4)
 	#echo_date "订阅文件重命名为：$upname_tmp" >> $LOG_FILE
 	time=$(date "+%Y%m%d-%H%M%S")
@@ -310,10 +365,11 @@ start_online_update_hnd(){
 	else
 		echo_date "订阅规则是：$acl4ssrsel" >> $LOG_FILE
 	fi
-	echo_date "subconverter进程：$(pidof subconverter)" >> $LOG_FILE
+	echo_date "subconverter进程：$SUBCONVERTER_PID" >> $LOG_FILE
 	echo_date "即将开始转换，需要一定时间，请等候处理" >> $LOG_FILE
 	sleep 3s
-	echo_date "生成订阅链接：$links" >> $LOG_FILE
+	append_boji_core_filter || failed_warning_clash
+	echo_date "生成订阅链接：$(redact_subconverter_link "$links")" >> $LOG_FILE
 	if [ -n "$upname_tmp" ]; then
 		upname="$_name$upname_tmp.yaml"
 	else
@@ -451,14 +507,14 @@ start_dc_online_update_hnd(){
 	dclink3=$(get merlinclash_dc_links3)
 	links=$(decode_url_link $dclink3)
 	merlinc_link=$(echo $links | sed 's/%0A/%7C/g')
-	echo_date "订阅地址是：$merlinc_link" >> $LOG_FILE
+	echo_date "订阅地址已载入（日志已隐藏）" >> $LOG_FILE
 		upname_tmp=$(get merlinclash_dc_uploadrename4)
 		#echo_date "订阅文件重命名为：$upname_tmp" >> $LOG_FILE
 		time=$(date "+%Y%m%d-%H%M%S")
 		newname=$(echo $time | awk -F'-' '{print $2}')
 		if [ "$DCURLflag" == "0" ]; then
 			echo_date "订阅规则类型是：$(get_acl4ssrsel_name $acl4ssrsel)"
-			echo_date "subconverter进程：$(pidof subconverter)" >> $LOG_FILE
+			echo_date "subconverter进程：$SUBCONVERTER_PID" >> $LOG_FILE
 			echo_date "即将开始转换，需要一定时间，请等候处理" >> $LOG_FILE
 			sleep 3s
 			case $acl4ssrsel in
@@ -532,7 +588,7 @@ start_dc_online_update_hnd(){
 			links="http://${subconverter_local_addr}:25500/sub?target=$clashtarget&new_name=true&url=$merlinc_link&insert=false&config=ruleconfig%2F${acl4ssrsel}.ini&include=$include&exclude=$exclude&append_type=$appendtype&emoji=$emoji&udp=$udp&fdn=$fdn&sort=$sort&scv=$scv&tfo=$tfo"
 		else
 			echo_date "订阅规则类型是：远程订阅"
-			echo_date "subconverter进程：$(pidof subconverter)" >> $LOG_FILE
+			echo_date "subconverter进程：$SUBCONVERTER_PID" >> $LOG_FILE
 			echo_date "即将开始转换，需要一定时间，请等候处理" >> $LOG_FILE
 			sleep 3s
 			_name="MY_"
@@ -544,7 +600,8 @@ start_dc_online_update_hnd(){
 			subscription_type="7"
 			customrule="0"
 		fi
-		echo_date "生成订阅链接：$links" >> $LOG_FILE
+		append_boji_core_filter || failed_warning_clash
+		echo_date "生成订阅链接：$(redact_subconverter_link "$links")" >> $LOG_FILE
 		if [ -n "$upname_tmp" ]; then
 			upname="$_name$upname_tmp.yaml"
 		else
@@ -676,8 +733,8 @@ start_regular_update_hnd(){
 	clashtarget=$4
 	dbus set merlinclash_clashtarget=$clashtarget
 	echo_date "clashtarget: $clashtarget" >> $Regularlog
-	echo_date "订阅地址是：$merlinc_link" >> $Regularlog
-	echo_date "订阅地址是：$merlinc_link" >> $LOG_FILE
+	echo_date "订阅地址已载入（日志已隐藏）" >> $Regularlog
+	echo_date "订阅地址已载入（日志已隐藏）" >> $LOG_FILE
 	echo_date "【配置名是：$upname_tmp】" >> $Regularlog
 	if [ "$subscription_type" == "4" ]; then
 		case $acltype_tmp in
@@ -769,11 +826,12 @@ start_regular_update_hnd(){
 		echo_date "订阅规则是：远程订阅" >> $Regularlog
 		echo_date "订阅规则是：远程订阅" >> $LOG_FILE
 	fi
-	echo_date "subconverter进程：$(pidof subconverter)" >> $Regularlog
+	echo_date "subconverter进程：$SUBCONVERTER_PID" >> $Regularlog
 	echo_date "即将开始转换，需要一定时间，请等候处理" >> $Regularlog
 	sleep 3s	
-	echo_date "生成订阅链接：$links" >> $Regularlog
-	echo_date "生成订阅链接：$links" >> $LOG_FILE
+	append_boji_core_filter || failed_warning_clash
+	echo_date "生成订阅链接：$(redact_subconverter_link "$links")" >> $Regularlog
+	echo_date "生成订阅链接：$(redact_subconverter_link "$links")" >> $LOG_FILE
 	upname="${_name}${upname_tmp}.yaml"
 		
 	#wget下载文件
@@ -920,7 +978,7 @@ start_online_update_384(){
 	links3=$(get merlinclash_links3)
 	links=$(decode_url_link $links3)
 	merlinc_link=$(echo $links | sed 's/%0A/%7C/g')
-	echo_date "订阅地址是：$merlinc_link" >> $LOG_FILE
+	echo_date "订阅地址已载入（日志已隐藏）" >> $LOG_FILE
 		upname_tmp=$(get merlinclash_uploadrename4)
 		time=$(date "+%Y%m%d-%H%M%S")
 		newname=$(echo $time | awk -F'-' '{print $2}')
@@ -1030,7 +1088,7 @@ start_online_update_384(){
 		fi
 			#wget下载文件
 			#wget --no-check-certificate -t3 -T30 -4 -O /tmp/upload/$upname "$links"
-			echo_date "订阅地址是：$links" >> $LOG_FILE
+			echo_date "订阅地址：$(redact_subconverter_link "$links")" >> $LOG_FILE
 			UA='Mozilla/5.0 (Windows NT 6.2; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/32.0.1667.0 Safari/537.36'
 			echo_date "使用常规网络下载..." >> $LOG_FILE
 			curl -4k --tlsv1 --user-agent "$UA" --connect-timeout 30 "$links" > /tmp/upload/$upname
@@ -1157,12 +1215,11 @@ start_regular_update_384(){
 	clashtarget=$4
 	dbus set merlinclash_clashtarget=$clashtarget
 	echo_date "clashtarget: $clashtarget" >> $Regularlog
-	echo_date "订阅地址是：$merlinc_link" >> $Regularlog
-	echo_date "订阅地址是：$merlinc_link" >> $LOG_FILE
+	echo_date "订阅地址已载入（日志已隐藏）" >> $Regularlog
+	echo_date "订阅地址已载入（日志已隐藏）" >> $LOG_FILE
 	echo_date "【配置名是：$upname_tmp】" >> $Regularlog
 	echo_date "后端地址是：$addr" >> $Regularlog
 	
-	#echo_date "subconverter进程：$(pidof subconverter)" >> $LOG_FILE
 	echo_date "即将开始转换，需要一定时间，请等候处理" >> $Regularlog
 	sleep 3s
 	acl_flag="ACL4SSR"
@@ -1258,8 +1315,8 @@ start_regular_update_384(){
 		links="${addr}sub?target=$clashtarget&new_name=true&url=$merlinc_link&insert=false&config=${urlinilink}&include=$include&exclude=$exclude&append_type=$appendtype&emoji=$emoji&udp=$udp&fdn=$fdn&sort=$sort&scv=$scv&tfo=$tfo&xudp=$xudp"
 	fi
 	upname="${_name}${upname_tmp}.yaml"
-	echo_date "生成订阅链接：$links" >> $Regularlog
-	echo_date "生成订阅链接：$links" >> $LOG_FILE	
+	echo_date "生成订阅链接：$(redact_subconverter_link "$links")" >> $Regularlog
+	echo_date "生成订阅链接：$(redact_subconverter_link "$links")" >> $LOG_FILE	
 	#wget下载文件
 	#wget --no-check-certificate -t3 -T30 -4 -O /tmp/upload/$upname "$links"
 	UA='Mozilla/5.0 (Windows NT 6.2; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/32.0.1667.0 Safari/537.36'
@@ -1361,6 +1418,56 @@ write_dictionary(){
 check_yamlfile(){
 	validate_boji_yaml || return 2
 	/bin/sh /jffs/softcenter/scripts/clash_checkyaml.sh "/tmp/upload/$upname"
+	yaml_check_status=$?
+	[ "$yaml_check_status" = "1" ] || return "$yaml_check_status"
+	validate_boji_core_compatibility || return 2
+	return 1
+}
+
+validate_boji_core_compatibility(){
+	case "$upname" in
+	BoJi_*.yaml)
+		boji_yaml="/tmp/upload/$upname"
+		if ! protocol_counts=$(count_boji_incompatible_proxies "$boji_yaml"); then
+			boji_log "波吉专用兼容性检查失败：协议扫描执行失败，已保留原配置。"
+			return 1
+		fi
+		if ! printf '%s\n' "$protocol_counts" | grep -q '^[0-9][0-9]*:[0-9][0-9]*$'; then
+			boji_log "波吉专用兼容性检查失败：协议扫描结果异常，已保留原配置。"
+			return 1
+		fi
+		hysteria2_count=${protocol_counts%%:*}
+		tuic_count=${protocol_counts#*:}
+		if [ "$hysteria2_count" -ne 0 ] || [ "$tuic_count" -ne 0 ]; then
+			boji_log "波吉专用兼容过滤校验失败：结果仍含Hysteria2 ${hysteria2_count}个、TUIC ${tuic_count}个。"
+			boji_log "兼容过滤未按预期生效，已拒绝导入并保留原配置。"
+			return 1
+		fi
+
+		core_import_log="/tmp/upload/merlinclash_core_import_test_$$.log"
+		: > "$core_import_log"
+		chmod 600 "$core_import_log" 2>/dev/null
+		if /jffs/softcenter/bin/clash -t \
+			-d /jffs/softcenter/merlinclash \
+			-f "$boji_yaml" >"$core_import_log" 2>&1; then
+			rm -f "$core_import_log"
+			boji_log "Mihomo v1.14.5导入前兼容性校验通过。"
+		else
+			core_import_error=$(sed -n 's/^MERLINCLASH_CORE_ERROR=//p' "$core_import_log" | head -n 1)
+			core_diagnostic=$(sed -n 's/^MERLINCLASH_CORE_DIAGNOSTIC=//p' "$core_import_log" | head -n 1)
+			[ -n "$core_import_error" ] || core_import_error="当前配置未通过Mihomo v1.14.5测试"
+			boji_log "Mihomo v1.14.5导入前兼容性校验失败：${core_import_error}"
+			case "$core_diagnostic" in
+			/tmp/upload/merlinclash_core_test_failed_[0-9]*.log)
+				boji_log "内核原始诊断保留在：${core_diagnostic}"
+				;;
+			esac
+			boji_log "已拒绝导入并保留原配置；包装器诊断：${core_import_log}"
+			return 1
+		fi
+		;;
+	esac
+	return 0
 }
 
 validate_boji_yaml(){
@@ -1388,7 +1495,7 @@ validate_boji_yaml(){
 			echo_date "波吉专用转换结果校验失败：检测到${group_count}个自定义分组，应为3个自定义分组加Clash内置GLOBAL。" >> $LOG_FILE
 			echo_date "实际自定义分组：${group_names}" >> $LOG_FILE
 			echo_date "SubConverter运行诊断保留在：/tmp/upload/subconverter_runtime.log" >> $LOG_FILE
-			echo_date "已拒绝导入该配置，避免非当前分组结构覆盖当前配置。" >> $LOG_FILE
+			echo_date "已拒绝导入该配置，避免旧版13分组配置覆盖当前配置。" >> $LOG_FILE
 			return 1
 		fi
 		for required_group in "🚀节点选择" "♻️自动选择" "🔯故障转移"; do
@@ -1398,7 +1505,7 @@ validate_boji_yaml(){
 			fi
 		done
 		if grep -qE 'name: (🎥 NETFLIX|⛔️ 广告拦截|🌍 国外媒体|🍎 苹果服务)' "$boji_yaml"; then
-			echo_date "波吉专用转换结果不符合当前3分组结构，已拒绝导入。" >> $LOG_FILE
+			echo_date "波吉专用转换结果仍含旧版多分组，已拒绝导入。" >> $LOG_FILE
 			return 1
 		fi
 		proxy_count=$(awk '
@@ -1481,6 +1588,8 @@ ensure_boji_template(){
 start_subconverter(){
 	ensure_boji_template || return 1
 	SUBCONVERTER_LOG=/tmp/upload/subconverter_runtime.log
+	: > "$SUBCONVERTER_LOG"
+	chmod 600 "$SUBCONVERTER_LOG" 2>/dev/null
 	old_sc_process=$(pidof subconverter)
 	if [ -n "$old_sc_process" ]; then
 		echo_date "关闭残留subconverter进程：$old_sc_process" >> $LOG_FILE
@@ -1488,16 +1597,18 @@ start_subconverter(){
 		sleep 1s
 	fi
 	(
+		exec 9>&-
 		cd /jffs/softcenter/merlinclash/subconverter || exit 1
 		exec ./subconverter
 	) >"$SUBCONVERTER_LOG" 2>&1 &
+	SUBCONVERTER_PID=$!
 	sleep 1s
-	new_sc_process=$(pidof subconverter)
-	if [ -z "$new_sc_process" ]; then
+	if ! kill -0 "$SUBCONVERTER_PID" >/dev/null 2>&1; then
+		wait "$SUBCONVERTER_PID" >/dev/null 2>&1
 		echo_date "SubConverter启动失败，未检测到新进程。" >> $LOG_FILE
 		return 1
 	fi
-	echo_date "SubConverter已从固定目录启动，进程：$new_sc_process；诊断日志：$SUBCONVERTER_LOG" >> $LOG_FILE
+	echo_date "SubConverter已从固定目录启动，进程：$SUBCONVERTER_PID；诊断日志：$SUBCONVERTER_LOG" >> $LOG_FILE
 	return 0
 }
 
@@ -1514,21 +1625,35 @@ failed_warning_clash(){
 }
 
 set_lock(){
-	exec 233>"$LOCK_FILE"
-	flock -n 233 || {
-		echo_date "订阅脚本已经在运行，请稍候再试！" >> $LOG_FILE	
-		unset_lock
+	exec 9>"$LOCK_FILE" || {
+		echo_date "无法创建订阅进程锁，已停止本次转换。" >> "$LOG_FILE"
+		return 1
 	}
+	if ! flock -n 9; then
+		echo_date "订阅脚本已经在运行，请稍候再试！" >> $LOG_FILE	
+		return 1
+	fi
+	LOCK_HELD=1
+	trap 'unset_lock' 0
+	trap 'unset_lock; exit 1' 1 2 15
+	return 0
 }
 
 unset_lock(){
-	flock -u 233
-	rm -rf "$LOCK_FILE"
+	if [ "$LOCK_HELD" = "1" ]; then
+		flock -u 9 2>/dev/null
+		LOCK_HELD=0
+	fi
 }
+
+set_lock || exit 1
+rm -f "$LOG_FILE"
+rm -f /tmp/upload/*.yaml
+rm -f /tmp/upload/merlinclash_core_import_test_*.log
+rm -f /tmp/upload/merlinclash_core_test_failed_*.log
 
 case $2 in
 16)
-	#set_lock
 	if [ "$mcflag" == "HND" ]; then
 		echo "" > $LOG_FILE
 		http_response "$1"
@@ -1543,13 +1668,11 @@ case $2 in
 		fi
 		echo BBABBBBC >> $LOG_FILE
 	else
-		#set_lock
 		echo "" > $LOG_FILE
 		http_response "$1"
 		echo_date "ACL4SSR转换处理" >> $LOG_FILE
 		start_online_update_384 >> $LOG_FILE
 		echo BBABBBBC >> $LOG_FILE
-		#unset_lock
 	fi
 	;;
 21)

@@ -1,16 +1,21 @@
-Merlin Clash V5
+Merlin Clash BoJi V1
 
 Version: 20260803
-Target: ASUS SBRAC3200P-R1, ARM, firmware B5.1.9 or newer
+Target: ASUS SBRAC3200P-R1, ARM, firmware B5.1.2 through B5.1.9
 Core: Mihomo Meta v1.14.5 ARMv5
 
 Runtime behavior:
 - The compressed ARMv5 core is extracted to /tmp before startup.
 - Core integrity and version are checked during installation and startup.
 - Unsupported TFO fields are removed only from the temporary runtime YAML.
-- Direct Clash-Yaml downloads use a compatible User-Agent and preserve VLESS nodes.
+- Compatible direct Clash-Yaml downloads remain unchanged and must pass the real core pre-import test.
+- Direct YAML containing Hysteria2/TUIC is rebuilt with the local BoJi three-group template; VLESS is retained.
+- Local BoJi SubConverter requests filter Hysteria2/TUIC before proxies and groups are emitted.
+- Residual protocol, N/N+1/N group coverage, and real core tests run before replacing the existing configuration.
+- Failed conversion or validation preserves the previous usable configuration.
+- Startup diagnostics expose credential-safe compatibility reasons without changing the core binary.
 - DNS proxy fragments in the temporary runtime YAML follow the active final policy group.
 - Persisted subscription YAML files are not modified by runtime compatibility handling.
 - The BoJi converter template contains 387 rules and 3 custom policy groups.
 - Scheduled subscription update runs at 06:00 and plugin restart runs at 06:10.
-
+- The legacy optional `music` ipset cleanup warning remains intentionally unfixed.

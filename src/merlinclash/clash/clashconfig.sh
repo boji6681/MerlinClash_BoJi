@@ -4397,6 +4397,8 @@ restart_dnsmasq() {
 startClashNormalOrPerp(){
     local clashRunLog="/tmp/clash_run.log"
     local watchdog=$(get merlinclash_watchdog)
+	: > "$clashRunLog"
+	chmod 600 "$clashRunLog" 2>/dev/null
     if [ "$watchdog" = "1" ];then
         echo_date "检测到开启进程守护，开启进程实时守护..." >> $LOG_FILE
 		mkdir -p /jffs/softcenter/perp/clash
@@ -4449,6 +4451,14 @@ start_clash(){
 	echo_date "尝试重试检查日志次数：$retryTimes 次"  >> $LOG_FILE
 	
 	until [ "$(pidof clash)" -a "$(netstat -anp | grep clash |head -n 5)" -a ! -n "$(grep "Parse config error" /tmp/clash_run.log | head -n 5)" ]; do
+		core_error=$(sed -n 's/^MERLINCLASH_CORE_ERROR=//p' /tmp/clash_run.log | head -n 1)
+		if [ -n "$core_error" ]; then
+			echo_date "Clash进程启动失败：当前配置未通过Mihomo v1.14.5检查。" >> $LOG_FILE
+			echo_date "失败原因：$core_error" >> $LOG_FILE
+			echo_date "Clash启动失败：$core_error" >> $SIMLOG_FILE
+			dbus set merlinclash_clashstarttime=""
+			close_in_five
+		fi
 		if [ "$retryTimes" -lt 1 ]; then
     		echo_date "Clash 进程启动失败！请检查配置文件是否存在问题，即将退出" >> $LOG_FILE
     		echo_date "Clash 进程启动失败！请查看日志检查原因" >> $SIMLOG_FILE
@@ -4508,7 +4518,7 @@ start_clash(){
 }
 
 check_yaml(){
-	# 配合自定义规则，每次从备份文件恢复后再处理。
+	#配合自定规则，此处修改为每次都从BAK恢复原版文件来操作-20200629
 	#每次从/jffs/softcenter/merlinclash/yaml 复制一份上传的 上传文件名.yaml 使用
 	#echo_date "从yaml_bak恢复初始文件：$yamlname.yaml" >> $LOG_FILE
 	cp -rf /jffs/softcenter/merlinclash/yaml_bak/$yamlname.yaml $yamlpath

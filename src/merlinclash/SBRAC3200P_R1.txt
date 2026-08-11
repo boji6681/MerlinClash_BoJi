@@ -2,7 +2,7 @@ Merlin Clash V5 - SBRAC3200P-R1
 
 Version: 20260803
 Core: Mihomo Meta v1.14.5 ARMv5
-Supported firmware: B5.1.9 or newer
+Supported firmware: B5.1.2 through B5.1.9
 
 Current device-specific behavior:
 1. Custom rules are saved through a temporary file and atomic rename.
@@ -14,4 +14,8 @@ Current device-specific behavior:
 7. Direct subscriptions preserve Trojan and VLESS nodes returned by the provider.
 8. The BoJi template provides 387 rules and 3 custom policy groups.
 9. Scheduled subscription update runs at 06:00 and plugin restart runs at 06:10.
-
+10. Local BoJi conversion filters Hysteria2/TUIC before group generation and preserves VLESS.
+11. Direct Clash-Yaml downloads containing Hysteria2/TUIC are rebuilt locally with the BoJi template.
+12. Every candidate must pass protocol, group-coverage, and real Mihomo v1.14.5 pre-import checks.
+13. Failed conversion or validation preserves the previous configuration and reports a sanitized reason.
+14. The optional legacy `music` ipset cleanup warning remains intentionally unfixed.
