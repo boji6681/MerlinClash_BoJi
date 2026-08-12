@@ -1,0 +1,56 @@
+# Merlin Clash BoJi compact rules
+# Policy group: 🚀节点选择
+# Rule count: 51
+# Order is preserved from ACL4SSR_Online_Mini_MultiCountry.ini.
+
+DOMAIN-SUFFIX,claude.com
+DOMAIN-SUFFIX,clau.de
+DOMAIN-SUFFIX,claudeusercontent.com
+DOMAIN,gemini.google.com
+DOMAIN-SUFFIX,gemini.google
+DOMAIN-SUFFIX,gemini.gstatic.com
+DOMAIN,ai.google.dev
+DOMAIN,aistudio.google.com
+DOMAIN-SUFFIX,generativeai.google
+DOMAIN-SUFFIX,deepmind.com
+DOMAIN-SUFFIX,deepmind.google
+DOMAIN,generativelanguage.googleapis.com
+DOMAIN-SUFFIX,llama.com
+DOMAIN-SUFFIX,meta.ai
+DOMAIN-SUFFIX,x.ai
+DOMAIN-SUFFIX,grok.com
+DOMAIN-SUFFIX,copilot.com
+DOMAIN-SUFFIX,copilot.microsoft
+DOMAIN,copilot.microsoft.com
+DOMAIN-SUFFIX,githubcopilot.com
+DOMAIN,copilot-proxy.githubusercontent.com
+DOMAIN-SUFFIX,perplexity.ai
+DOMAIN-SUFFIX,perplexity.com
+DOMAIN-SUFFIX,pplx.ai
+DOMAIN-SUFFIX,midjourney.com
+DOMAIN-SUFFIX,midjourneycdn.com
+DOMAIN-SUFFIX,runwayml.com
+DOMAIN-SUFFIX,pika.art
+DOMAIN-SUFFIX,stability.ai
+DOMAIN-SUFFIX,stable.ai
+DOMAIN-SUFFIX,dreamstudio.ai
+DOMAIN-SUFFIX,elevenlabs.com
+DOMAIN-SUFFIX,elevenlabs.io
+DOMAIN-SUFFIX,suno.com
+DOMAIN-SUFFIX,suno.ai
+DOMAIN-SUFFIX,udio.com
+DOMAIN-SUFFIX,character.ai
+DOMAIN-SUFFIX,replit.com
+DOMAIN-SUFFIX,cursor-cdn.com
+DOMAIN-SUFFIX,cursor.com
+DOMAIN-SUFFIX,cursor.sh
+DOMAIN-SUFFIX,cursorapi.com
+DOMAIN-SUFFIX,cognition.ai
+DOMAIN-SUFFIX,devin.ai
+DOMAIN-SUFFIX,poe.com
+DOMAIN-SUFFIX,poecdn.net
+DOMAIN,aws.amazon.com
+DOMAIN-KEYWORD,bedrock-runtime
+DOMAIN-KEYWORD,amazonq
+DOMAIN-SUFFIX,watsonx.ai
+DOMAIN,dataplatform.cloud.ibm.com

@@ -21,6 +21,8 @@ local_domain=$(nvram get local_domain)
 subconverter_local_addr="127.0.0.1"
 BOJI_CORE_FILTER_FILE=/jffs/softcenter/merlinclash/subconverter/snippets/core_v1145_compat_filter.js
 BOJI_CORE_FILTER_QUERY='filter_script=path%3A%2Fjffs%2Fsoftcenter%2Fmerlinclash%2Fsubconverter%2Fsnippets%2Fcore_v1145_compat_filter.js&token=password'
+BOJI_COMPACT_RULE_DIR=/jffs/softcenter/merlinclash/subconverter/snippets/boji_rules
+BOJI_COMPACT_RULE_BACKUP_DIR=/jffs/softcenter/merlinclash/conf/BoJi_rules
 
 boji_log(){
 	echo_date "$1" >> "$LOG_FILE"
@@ -1443,6 +1445,7 @@ validate_boji_core_compatibility(){
 			boji_log "兼容过滤未按预期生效，已拒绝导入并保留原配置。"
 			return 1
 		fi
+		stop_subconverter_before_core_preflight || return 1
 
 		core_import_log="/tmp/upload/merlinclash_core_import_test_$$.log"
 		: > "$core_import_log"
@@ -1562,22 +1565,42 @@ validate_boji_template_file(){
 	fi
 	template_groups=$(grep -c '^custom_proxy_group=' "$template_file")
 	template_rules=$(grep -c '^ruleset=' "$template_file")
-	[ "$template_groups" = "3" ] && [ "$template_rules" = "387" ] && grep -q 'https://www.apple.com/library/test/success.html' "$template_file" && grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.1\.1\.1/32,no-resolve$' "$template_file" && grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.0\.0\.1/32,no-resolve$' "$template_file" && grep -q '^ruleset=🚀节点选择,\[\]FINAL$' "$template_file" && ! grep -q '^ruleset=GLOBAL,\[\]FINAL$' "$template_file"
+	[ "$template_groups" = "3" ] && [ "$template_rules" = "165" ] && grep -q 'https://www.apple.com/library/test/success.html' "$template_file" && grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.1\.1\.1/32,no-resolve$' "$template_file" && grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.0\.0\.1/32,no-resolve$' "$template_file" && grep -q '^ruleset=♻️自动选择,snippets/boji_rules/GlobalMedia\.list$' "$template_file" && grep -q '^ruleset=🚀节点选择,snippets/boji_rules/GlobalAIPrimary\.list$' "$template_file" && grep -q '^ruleset=DIRECT,snippets/boji_rules/ChinaAI\.list$' "$template_file" && grep -q '^ruleset=🚀节点选择,snippets/boji_rules/GlobalAIRegional\.list$' "$template_file" && grep -q '^ruleset=🚀节点选择,\[\]FINAL$' "$template_file" && ! grep -q '^ruleset=GLOBAL,\[\]FINAL$' "$template_file"
+}
+
+validate_boji_compact_rule_dir(){
+	rule_dir=$1
+	for rule_spec in \
+		"ChinaAI.list:fb3751a3bb90f949b19f3597a61c3172" \
+		"GlobalAIPrimary.list:eef8f0c76c92d4cd92924345f19a7df0" \
+		"GlobalAIRegional.list:a5eaff9693fc8b87c2114e56de811a0f" \
+		"GlobalMedia.list:8812f36334914c8ceb532e6ca9820a40"; do
+		rule_name=${rule_spec%%:*}
+		rule_expected_md5=${rule_spec#*:}
+		rule_file=${rule_dir}/${rule_name}
+		[ -s "$rule_file" ] || return 1
+		rule_md5_line=$(md5sum "$rule_file" 2>/dev/null)
+		rule_md5=${rule_md5_line%% *}
+		[ "$rule_md5" = "$rule_expected_md5" ] || return 1
+	done
+	return 0
 }
 
 ensure_boji_template(){
 	BOJI_RULE_TARGET=/jffs/softcenter/merlinclash/subconverter/ruleconfig/ACL4SSR_Online_Mini_MultiCountry.ini
 	BOJI_RULE_BACKUP=/jffs/softcenter/merlinclash/conf/ACL4SSR_Online_Mini_MultiCountry_BoJi.ini
-	if validate_boji_template_file "$BOJI_RULE_TARGET"; then
+	if validate_boji_template_file "$BOJI_RULE_TARGET" && validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_DIR"; then
 		return 0
 	fi
-	echo_date "检测到波吉专用模板被在线规则包覆盖，正在从本地保护副本恢复。" >> $LOG_FILE
-	if ! validate_boji_template_file "$BOJI_RULE_BACKUP"; then
+	echo_date "检测到波吉专用模板或压缩规则被覆盖，正在从本地保护副本恢复。" >> $LOG_FILE
+	if ! validate_boji_template_file "$BOJI_RULE_BACKUP" || ! validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_BACKUP_DIR"; then
 		echo_date "波吉专用保护副本无效，拒绝启动SubConverter。" >> $LOG_FILE
 		return 1
 	fi
-	cp -f "$BOJI_RULE_BACKUP" "$BOJI_RULE_TARGET"
-	if ! validate_boji_template_file "$BOJI_RULE_TARGET"; then
+	mkdir -p "$BOJI_COMPACT_RULE_DIR" || return 1
+	cp -f "$BOJI_RULE_BACKUP" "$BOJI_RULE_TARGET" || return 1
+	cp -f "$BOJI_COMPACT_RULE_BACKUP_DIR"/*.list "$BOJI_COMPACT_RULE_DIR"/ || return 1
+	if ! validate_boji_template_file "$BOJI_RULE_TARGET" || ! validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_DIR"; then
 		echo_date "波吉专用模板自愈失败，拒绝启动SubConverter。" >> $LOG_FILE
 		return 1
 	fi
@@ -1609,6 +1632,31 @@ start_subconverter(){
 		return 1
 	fi
 	echo_date "SubConverter已从固定目录启动，进程：$SUBCONVERTER_PID；诊断日志：$SUBCONVERTER_LOG" >> $LOG_FILE
+	return 0
+}
+
+stop_subconverter_before_core_preflight(){
+	if [ -z "$SUBCONVERTER_PID" ]; then
+		boji_log "SubConverter进程标识缺失，为避免与Mihomo预检形成内存峰值，已拒绝导入并保留原配置。"
+		return 1
+	fi
+
+	if kill -0 "$SUBCONVERTER_PID" >/dev/null 2>&1; then
+		boji_log "配置生成完成，正在关闭SubConverter并释放内存。"
+		kill "$SUBCONVERTER_PID" >/dev/null 2>&1
+		sleep 1
+	fi
+	if kill -0 "$SUBCONVERTER_PID" >/dev/null 2>&1; then
+		kill -9 "$SUBCONVERTER_PID" >/dev/null 2>&1
+		sleep 1
+	fi
+	wait "$SUBCONVERTER_PID" >/dev/null 2>&1
+	if kill -0 "$SUBCONVERTER_PID" >/dev/null 2>&1; then
+		boji_log "SubConverter未能退出，为避免内存峰值，已拒绝导入并保留原配置。"
+		return 1
+	fi
+	SUBCONVERTER_PID=""
+	boji_log "SubConverter已退出并释放内存，开始Mihomo v1.14.5导入前兼容性校验。"
 	return 0
 }
 

@@ -22,6 +22,8 @@ DIRECT_FILTER_FILE=${DIRECT_SUBCONVERTER_DIR}/snippets/core_v1145_compat_filter.
 DIRECT_FILTER_EXPECTED_MD5=a1f51a8a42377a0aeff98b08d9a7326d
 DIRECT_TEMPLATE_FILE=${DIRECT_SUBCONVERTER_DIR}/ruleconfig/ACL4SSR_Online_Mini_MultiCountry.ini
 DIRECT_TEMPLATE_BACKUP=/jffs/softcenter/merlinclash/conf/ACL4SSR_Online_Mini_MultiCountry_BoJi.ini
+DIRECT_COMPACT_RULE_DIR=${DIRECT_SUBCONVERTER_DIR}/snippets/boji_rules
+DIRECT_COMPACT_RULE_BACKUP_DIR=/jffs/softcenter/merlinclash/conf/BoJi_rules
 DIRECT_SUBCONVERTER_LOG=/tmp/upload/subconverter_runtime.log
 DIRECT_COMPAT_CANDIDATE=""
 SUBCONVERTER_PID=""
@@ -72,25 +74,49 @@ validate_direct_template_file(){
 	fi
 	template_groups=$(grep -c '^custom_proxy_group=' "$template_file")
 	template_rules=$(grep -c '^ruleset=' "$template_file")
-	[ "$template_groups" = "3" ] && [ "$template_rules" = "387" ] && \
+	[ "$template_groups" = "3" ] && [ "$template_rules" = "165" ] && \
 		grep -q 'https://www.apple.com/library/test/success.html' "$template_file" && \
 		grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.1\.1\.1/32,no-resolve$' "$template_file" && \
 		grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.0\.0\.1/32,no-resolve$' "$template_file" && \
+		grep -q '^ruleset=♻️自动选择,snippets/boji_rules/GlobalMedia\.list$' "$template_file" && \
+		grep -q '^ruleset=🚀节点选择,snippets/boji_rules/GlobalAIPrimary\.list$' "$template_file" && \
+		grep -q '^ruleset=DIRECT,snippets/boji_rules/ChinaAI\.list$' "$template_file" && \
+		grep -q '^ruleset=🚀节点选择,snippets/boji_rules/GlobalAIRegional\.list$' "$template_file" && \
 		grep -q '^ruleset=🚀节点选择,\[\]FINAL$' "$template_file" && \
 		! grep -q '^ruleset=GLOBAL,\[\]FINAL$' "$template_file"
 }
 
+validate_direct_compact_rule_dir(){
+	rule_dir=$1
+	for rule_spec in \
+		"ChinaAI.list:fb3751a3bb90f949b19f3597a61c3172" \
+		"GlobalAIPrimary.list:eef8f0c76c92d4cd92924345f19a7df0" \
+		"GlobalAIRegional.list:a5eaff9693fc8b87c2114e56de811a0f" \
+		"GlobalMedia.list:8812f36334914c8ceb532e6ca9820a40"; do
+		rule_name=${rule_spec%%:*}
+		rule_expected_md5=${rule_spec#*:}
+		rule_file=${rule_dir}/${rule_name}
+		[ -s "$rule_file" ] || return 1
+		rule_md5_line=$(md5sum "$rule_file" 2>/dev/null)
+		rule_md5=${rule_md5_line%% *}
+		[ "$rule_md5" = "$rule_expected_md5" ] || return 1
+	done
+	return 0
+}
+
 ensure_direct_template(){
-	if validate_direct_template_file "$DIRECT_TEMPLATE_FILE"; then
+	if validate_direct_template_file "$DIRECT_TEMPLATE_FILE" && validate_direct_compact_rule_dir "$DIRECT_COMPACT_RULE_DIR"; then
 		return 0
 	fi
-	direct_log "Clash-Yaml兼容转换模板异常，正在从本地保护副本恢复。"
-	if ! validate_direct_template_file "$DIRECT_TEMPLATE_BACKUP"; then
+	direct_log "Clash-Yaml兼容转换模板或压缩规则异常，正在从本地保护副本恢复。"
+	if ! validate_direct_template_file "$DIRECT_TEMPLATE_BACKUP" || ! validate_direct_compact_rule_dir "$DIRECT_COMPACT_RULE_BACKUP_DIR"; then
 		direct_log "Clash-Yaml兼容转换模板及保护副本均无效，已拒绝导入并保留原配置。"
 		return 1
 	fi
+	mkdir -p "$DIRECT_COMPACT_RULE_DIR" || return 1
 	cp -f "$DIRECT_TEMPLATE_BACKUP" "$DIRECT_TEMPLATE_FILE" || return 1
-	validate_direct_template_file "$DIRECT_TEMPLATE_FILE"
+	cp -f "$DIRECT_COMPACT_RULE_BACKUP_DIR"/*.list "$DIRECT_COMPACT_RULE_DIR"/ || return 1
+	validate_direct_template_file "$DIRECT_TEMPLATE_FILE" && validate_direct_compact_rule_dir "$DIRECT_COMPACT_RULE_DIR"
 }
 
 stop_direct_subconverter(){

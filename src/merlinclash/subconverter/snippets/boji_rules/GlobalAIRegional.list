@@ -1,0 +1,49 @@
+# Merlin Clash BoJi compact rules
+# Policy group: 🚀节点选择
+# Rule count: 44
+# Order is preserved from ACL4SSR_Online_Mini_MultiCountry.ini.
+
+DOMAIN-SUFFIX,mistral.ai
+DOMAIN-SUFFIX,synthesia.io
+DOMAIN-SUFFIX,cohere.ai
+DOMAIN-SUFFIX,cohere.com
+DOMAIN-SUFFIX,aleph-alpha.com
+DOMAIN-SUFFIX,sakana.ai
+DOMAIN-SUFFIX,preferred.jp
+DOMAIN-SUFFIX,aipicasso.app
+DOMAIN-SUFFIX,clova.ai
+DOMAIN-SUFFIX,clovastudio.com
+DOMAIN-SUFFIX,skt.ai
+DOMAIN-SUFFIX,wrtn.ai
+DOMAIN-SUFFIX,wrtnlabs.io
+DOMAIN-SUFFIX,krutrim.ai
+DOMAIN-SUFFIX,olakrutrim.com
+DOMAIN-SUFFIX,sarvam.ai
+DOMAIN-SUFFIX,ai21.com
+DOMAIN-SUFFIX,ai21labs.com
+DOMAIN-SUFFIX,tii.ae
+DOMAIN-SUFFIX,apertus.ai
+DOMAIN-SUFFIX,apertus-ai.org
+DOMAIN-SUFFIX,publicai.ch
+DOMAIN-SUFFIX,giga.chat
+DOMAIN-SUFFIX,developers.sber.ru
+DOMAIN-SUFFIX,gigachat.devices.sberbank.ru
+DOMAIN-SUFFIX,yandexcloud.net
+DOMAIN,llm.api.cloud.yandex.net
+DOMAIN-SUFFIX,keboola.com
+DOMAIN-SUFFIX,huggingface.co
+DOMAIN-SUFFIX,hf.co
+DOMAIN-SUFFIX,hf.space
+DOMAIN-SUFFIX,ollama.com
+DOMAIN-SUFFIX,lmstudio.ai
+DOMAIN-SUFFIX,together.ai
+DOMAIN-SUFFIX,replicate.com
+DOMAIN-SUFFIX,replicate.delivery
+DOMAIN,ai.google
+DOMAIN-SUFFIX,groq.com
+DOMAIN-SUFFIX,fireworks.ai
+DOMAIN-SUFFIX,jasper.ai
+DOMAIN-SUFFIX,copy.ai
+DOMAIN-SUFFIX,heygen.com
+DOMAIN-SUFFIX,upstage.ai
+DOMAIN,github.com

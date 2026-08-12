@@ -1,0 +1,54 @@
+# Merlin Clash BoJi compact rules
+# Policy group: DIRECT
+# Rule count: 49
+# Order is preserved from ACL4SSR_Online_Mini_MultiCountry.ini.
+
+DOMAIN-SUFFIX,deepseek.com
+DOMAIN-SUFFIX,qianwen.com
+DOMAIN-SUFFIX,qwen.ai
+DOMAIN-SUFFIX,qwenlm.ai
+DOMAIN-SUFFIX,tongyi.com
+DOMAIN,qianwen.aliyun.com
+DOMAIN,tongyi.aliyun.com
+DOMAIN-SUFFIX,kimi.com
+DOMAIN-SUFFIX,moonshot.ai
+DOMAIN-SUFFIX,moonshot.cn
+DOMAIN-SUFFIX,bigmodel.cn
+DOMAIN-SUFFIX,chatglm.cn
+DOMAIN-SUFFIX,z.ai
+DOMAIN-SUFFIX,zhipuai.cn
+DOMAIN-SUFFIX,zhipucn.com
+DOMAIN-SUFFIX,minimaxi.com
+DOMAIN-SUFFIX,hailuoai.com
+DOMAIN-SUFFIX,xingyeai.com
+DOMAIN-SUFFIX,stepfun.com
+DOMAIN-SUFFIX,stepfun.ai
+DOMAIN-SUFFIX,doubao.com
+DOMAIN-SUFFIX,doubaocdn.com
+DOMAIN-SUFFIX,coze.cn
+DOMAIN-SUFFIX,coze.com
+DOMAIN-SUFFIX,cozecdn.com
+DOMAIN-SUFFIX,pixeldance.com
+DOMAIN,jimeng.jianying.com
+DOMAIN,yiyan.baidu.com
+DOMAIN,wenxin.baidu.com
+DOMAIN,ernie.baidu.com
+DOMAIN,yuanbao.tencent.com
+DOMAIN,hunyuan.tencent.com
+DOMAIN,pangu.huaweicloud.com
+DOMAIN,xinghuo.xfyun.cn
+DOMAIN-SUFFIX,sensechat.com
+DOMAIN-SUFFIX,sensenova.cn
+DOMAIN-SUFFIX,sensetime.com
+DOMAIN-SUFFIX,baichuan-ai.com
+DOMAIN-SUFFIX,01.ai
+DOMAIN-SUFFIX,lingyiwanwu.com
+DOMAIN-SUFFIX,intern-ai.org.cn
+DOMAIN-SUFFIX,internlm.com
+DOMAIN-SUFFIX,tiangong.cn
+DOMAIN,taichu-web.ia.ac.cn
+DOMAIN-SUFFIX,wudaoai.cn
+DOMAIN-SUFFIX,baai.ac.cn
+DOMAIN-SUFFIX,kechuangai.com
+DOMAIN-SUFFIX,kling-ai.com
+DOMAIN-SUFFIX,klingai.com

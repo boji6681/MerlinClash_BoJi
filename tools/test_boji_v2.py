@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local static and behavior-focused tests for MerlinClash_BoJi_V1."""
+"""Local static and behavior-focused tests for MerlinClash_BoJi_V2."""
 
 from __future__ import annotations
 
@@ -70,8 +70,10 @@ def test_shell_syntax_and_encoding() -> None:
         SRC / "bin" / "clash",
         SRC / "clash" / "clashconfig.sh",
         SRC / "install.sh",
+        SRC / "uninstall.sh",
         SRC / "scripts" / "clash_online_yaml.sh",
         SRC / "scripts" / "clash_online_yaml4.sh",
+        SRC / "scripts" / "clash_update_sc.sh",
     ]
     assert SH.is_file(), f"Git sh not found: {SH}"
     for path in shell_files:
@@ -117,6 +119,63 @@ console.log(`filter cases: ${cases.length} PASS`);
 """
     result = run([str(NODE), "-e", harness])
     assert "PASS" in result.stdout
+
+
+def test_compact_boji_rule_semantics() -> None:
+    template_path = (
+        SRC
+        / "subconverter"
+        / "ruleconfig"
+        / "ACL4SSR_Online_Mini_MultiCountry.ini"
+    )
+    compact_template = template_path.read_text(encoding="utf-8")
+    compact_rules = [
+        line for line in compact_template.splitlines() if line.startswith("ruleset=")
+    ]
+    assert len(compact_rules) == 165
+
+    expected_hashes = {
+        "ChinaAI.list": "79D055D8567AE3F243F195CF6B5CBBDB8501557C6B41E6CDF17FC213E78D0CFC",
+        "GlobalAIPrimary.list": "F4BA82AF41193C6B3A485765A8BC9AF65239216A7594E4ADA8027699ACA890D1",
+        "GlobalAIRegional.list": "10C8F93833C0EF33E185ECC73727BE2E703C9D078FC7D29D37EF5937D812C291",
+        "GlobalMedia.list": "46F806DD59B18BE9277E63BA0B1914B85A6518FC6FB6EC224C906EFD2D25A55E",
+    }
+    compact_dir = SRC / "subconverter" / "snippets" / "boji_rules"
+    assert {path.name for path in compact_dir.iterdir() if path.is_file()} == set(
+        expected_hashes
+    )
+    for name, expected_hash in expected_hashes.items():
+        path = compact_dir / name
+        assert sha256(path) == expected_hash
+        payload = path.read_bytes()
+        assert not payload.startswith(b"\xef\xbb\xbf")
+        assert b"\r" not in payload
+        assert payload.startswith(b"# Merlin Clash BoJi compact rules\n")
+
+    expanded_rules: list[str] = []
+    compact_rule_count = 0
+    for line in compact_rules:
+        match = re.fullmatch(
+            r"ruleset=([^,]+),snippets/boji_rules/([^/]+\.list)", line
+        )
+        if not match:
+            expanded_rules.append(line)
+            continue
+        group, name = match.groups()
+        rule_lines = [
+            item
+            for item in (compact_dir / name).read_text(encoding="utf-8").splitlines()
+            if item and not item.startswith("#")
+        ]
+        compact_rule_count += len(rule_lines)
+        expanded_rules.extend(f"ruleset={group},[]{item}" for item in rule_lines)
+
+    assert compact_rule_count == 226
+    assert len(expanded_rules) == 387
+    expanded_payload = ("\n".join(expanded_rules) + "\n").encode("utf-8")
+    assert hashlib.sha256(expanded_payload).hexdigest().upper() == (
+        "7E0661CDB9894249A12501DF4DEBAE86D5DB767C716A4DDF1BA09ABF9D07A968"
+    ), "compaction changed the BoJi V1 rule bytes or order"
 
 
 def test_exact_residual_guard() -> None:
@@ -237,16 +296,25 @@ def test_install_package_preflight() -> None:
     install = (SRC / "install.sh").read_text(encoding="utf-8")
     filter_value_reader = extract_shell_function(install, "read_enable_filter_value")
     ruleset_value_reader = extract_shell_function(install, "read_ruleset_limit_value")
-    function = extract_shell_function(install, "validate_boji_v1_package_inputs")
+    compact_rule_validator = extract_shell_function(
+        install, "validate_boji_compact_rule_dir"
+    )
+    function = extract_shell_function(install, "validate_boji_v2_package_inputs")
     filter_source = (
         SRC / "subconverter" / "snippets" / "core_v1145_compat_filter.js"
     ).read_text(encoding="utf-8")
     direct_source = (SRC / "scripts" / "clash_online_yaml.sh").read_text(encoding="utf-8")
-    with tempfile.TemporaryDirectory(prefix="mc-v7-install-") as temp_dir_text:
+    with tempfile.TemporaryDirectory(prefix="mc-boji-v2-install-") as temp_dir_text:
         temp_dir = Path(temp_dir_text)
         filter_path = temp_dir / "filter.js"
         direct_path = temp_dir / "clash_online_yaml.sh"
         pref_path = temp_dir / "pref.toml"
+        compact_rule_dir = temp_dir / "boji_rules"
+        compact_rule_dir.mkdir()
+        compact_reference_dir = SRC / "subconverter" / "snippets" / "boji_rules"
+        for source in compact_reference_dir.iterdir():
+            if source.is_file():
+                (compact_rule_dir / source.name).write_bytes(source.read_bytes())
         filter_path.write_text(filter_source, encoding="utf-8", newline="\n")
         direct_path.write_text(direct_source, encoding="utf-8", newline="\n")
         pref_path.write_text(
@@ -258,16 +326,27 @@ def test_install_package_preflight() -> None:
         script = f'''#!/bin/sh
 {filter_value_reader}
 {ruleset_value_reader}
+{compact_rule_validator}
 {function}
 echo_date() {{ printf '%s\n' "$*"; }}
 tr() {{ return 99; }}
 FILTER_REFERENCE="{(SRC / 'subconverter' / 'snippets' / 'core_v1145_compat_filter.js').as_posix()}"
 DIRECT_REFERENCE="{(SRC / 'scripts' / 'clash_online_yaml.sh').as_posix()}"
+COMPACT_REFERENCE_DIR="{compact_reference_dir.as_posix()}"
 md5sum() {{
     if cmp -s "$1" "$FILTER_REFERENCE"; then
         printf '%s  %s\n' 'a1f51a8a42377a0aeff98b08d9a7326d' "$1"
     elif cmp -s "$1" "$DIRECT_REFERENCE"; then
-        printf '%s  %s\n' '509a8b39241d312ea28a0888b6cf817f' "$1"
+        printf '%s  %s\n' '9a14b8b0e78a5eb2ff8541b325a31b9d' "$1"
+    elif cmp -s "$1" "$COMPACT_REFERENCE_DIR/${{1##*/}}"; then
+        case "${{1##*/}}" in
+            ChinaAI.list) value=fb3751a3bb90f949b19f3597a61c3172 ;;
+            GlobalAIPrimary.list) value=eef8f0c76c92d4cd92924345f19a7df0 ;;
+            GlobalAIRegional.list) value=a5eaff9693fc8b87c2114e56de811a0f ;;
+            GlobalMedia.list) value=8812f36334914c8ceb532e6ca9820a40 ;;
+            *) value=00000000000000000000000000000000 ;;
+        esac
+        printf '%s  %s\n' "$value" "$1"
     else
         printf '%s  %s\n' '00000000000000000000000000000000' "$1"
     fi
@@ -275,11 +354,12 @@ md5sum() {{
 BOJI_FILTER_SOURCE="{filter_path.as_posix()}"
 BOJI_PREF_SOURCE="{pref_path.as_posix()}"
 BOJI_FILTER_EXPECTED_MD5=a1f51a8a42377a0aeff98b08d9a7326d
+BOJI_COMPACT_RULE_SOURCE_DIR="{compact_rule_dir.as_posix()}"
 DIRECT_YAML_SOURCE="{direct_path.as_posix()}"
-DIRECT_YAML_EXPECTED_MD5=509a8b39241d312ea28a0888b6cf817f
-validate_boji_v1_package_inputs || exit 11
+DIRECT_YAML_EXPECTED_MD5=9a14b8b0e78a5eb2ff8541b325a31b9d
+validate_boji_v2_package_inputs || exit 11
 printf 'damaged\n' > "$DIRECT_YAML_SOURCE"
-if validate_boji_v1_package_inputs; then exit 17; fi
+if validate_boji_v2_package_inputs; then exit 17; fi
 cp "{(SRC / 'scripts' / 'clash_online_yaml.sh').as_posix()}" "$DIRECT_YAML_SOURCE"
 printf '%s\n' '  max_allowed_rulesets = 512   # old BusyBox-safe numeric parse' > "{(temp_dir / 'ruleset-pref.toml').as_posix()}"
 [ "$(read_ruleset_limit_value "{(temp_dir / 'ruleset-pref.toml').as_posix()}")" = "512" ] || exit 16
@@ -289,15 +369,19 @@ for value in true falsex ''; do
     else
         printf '%s\n' 'api_access_token = "password"' > "$BOJI_PREF_SOURCE"
     fi
-    if validate_boji_v1_package_inputs; then exit 12; fi
+    if validate_boji_v2_package_inputs; then exit 12; fi
 done
 printf '%s\n' 'api_access_token = "password"' '  enable_filter = false   ' > "$BOJI_PREF_SOURCE"
-validate_boji_v1_package_inputs || exit 13
+validate_boji_v2_package_inputs || exit 13
+printf 'damaged\n' > "$BOJI_COMPACT_RULE_SOURCE_DIR/ChinaAI.list"
+if validate_boji_v2_package_inputs; then exit 18; fi
+cp "$COMPACT_REFERENCE_DIR/ChinaAI.list" "$BOJI_COMPACT_RULE_SOURCE_DIR/ChinaAI.list"
+validate_boji_v2_package_inputs || exit 19
 printf 'damaged\n' > "$BOJI_FILTER_SOURCE"
-if validate_boji_v1_package_inputs; then exit 14; fi
+if validate_boji_v2_package_inputs; then exit 14; fi
 cp "{(SRC / 'subconverter' / 'snippets' / 'core_v1145_compat_filter.js').as_posix()}" "$BOJI_FILTER_SOURCE"
 printf '%s\n' 'api_access_token = "wrong"' 'enable_filter = false' > "$BOJI_PREF_SOURCE"
-if validate_boji_v1_package_inputs; then exit 15; fi
+if validate_boji_v2_package_inputs; then exit 15; fi
 echo 'install preflight cases: PASS'
 '''
         harness = temp_dir / "install-preflight-test.sh"
@@ -312,9 +396,10 @@ def test_static_scope_and_immutable_binaries() -> None:
     pref = (SRC / "subconverter" / "pref.example.toml").read_text(encoding="utf-8")
     web = (SRC / "webs" / "Module_merlinclash.asp").read_text(encoding="utf-8")
     install = (SRC / "install.sh").read_text(encoding="utf-8")
+    updater = (SRC / "scripts" / "clash_update_sc.sh").read_text(encoding="utf-8")
 
-    assert (SRC / "version").read_text(encoding="utf-8").strip() == "20260803"
-    assert '<div class="formfonttitle">Merlin Clash V5</div>' in web
+    assert (SRC / "version").read_text(encoding="utf-8").strip() == "20260812"
+    assert '<div class="formfonttitle">Merlin Clash BoJi V2</div>' in web
     assert 'href="https://github.com/boji6681/MerlinClash_BoJi"' in web
     assert ">Ai修正版</a>" in web
     assert "3.本插件适用于固件版本 B5.1.2 至 B5.1.9" in web
@@ -360,23 +445,50 @@ def test_static_scope_and_immutable_binaries() -> None:
     assert 'SUBCONVERTER_PID=$!' in online
     assert 'kill -0 "$SUBCONVERTER_PID"' in online
     assert 'exec 9>&-' in online
+    compatibility = extract_shell_function(online, "validate_boji_core_compatibility")
+    stop_before_preflight = extract_shell_function(
+        online, "stop_subconverter_before_core_preflight"
+    )
+    assert compatibility.count(
+        "stop_subconverter_before_core_preflight || return 1"
+    ) == 1
+    assert compatibility.index("stop_subconverter_before_core_preflight") < (
+        compatibility.index("/jffs/softcenter/bin/clash -t")
+    )
+    assert 'kill "$SUBCONVERTER_PID"' in stop_before_preflight
+    assert 'kill -9 "$SUBCONVERTER_PID"' in stop_before_preflight
+    assert 'wait "$SUBCONVERTER_PID"' in stop_before_preflight
+    assert 'SUBCONVERTER_PID=""' in stop_before_preflight
+    assert "SubConverter已退出并释放内存" in stop_before_preflight
     assert '订阅地址是：$merlinc_link' not in online
     assert '生成订阅链接：$links' not in online
     assert 'redact_subconverter_link "$links"' in online
     assert "BOJI_FILTER_EXPECTED_MD5=a1f51a8a42377a0aeff98b08d9a7326d" in install
-    assert "DIRECT_YAML_EXPECTED_MD5=509a8b39241d312ea28a0888b6cf817f" in install
+    assert "DIRECT_YAML_EXPECTED_MD5=9a14b8b0e78a5eb2ff8541b325a31b9d" in install
     assert 'DIRECT_YAML_SOURCE=${DIR}/scripts/clash_online_yaml.sh' in install
     assert 'DIRECT_YAML_TARGET=/jffs/softcenter/scripts/clash_online_yaml.sh' in install
     assert 'cp -f "$BOJI_FILTER_SOURCE" "$BOJI_FILTER_TARGET"' in install
+    assert 'validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_SOURCE_DIR"' in install
+    assert 'validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_TARGET_DIR"' in install
+    assert 'validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_BACKUP_DIR"' in install
+    assert 'cmp -s "$BOJI_RULE_TARGET" "$BOJI_RULE_BACKUP"' in install
+    assert "保护副本写入校验失败" in install
+    assert "165个模板入口承载原387条规则" in install
     assert "/jffs/softcenter/merlinclash/subconverter/snippets" in install
     assert "grep -Fq" not in install
     assert "tr -d '[:space:]'" not in install
     assert install.count('read_enable_filter_value "$BOJI_PREF_SOURCE"') == 1
     assert install.count('read_enable_filter_value "$BOJI_PREF_TARGET"') == 1
     assert install.count('read_ruleset_limit_value "$BOJI_PREF_TARGET"') == 1
-    assert install.index("validate_boji_v1_package_inputs; then") < install.index(
+    assert install.index("validate_boji_v2_package_inputs; then") < install.index(
         'echo_date "清理旧文件"'
     )
+    assert 'template_rules=$(grep -c' in updater
+    assert '[ "$template_rules" = "165" ]' in updater
+    assert "BOJI_RULE_COUNT" not in updater
+    assert 'validate_boji_update_compact_rule_dir "$BOJI_COMPACT_RULE_BACKUP_DIR"' in updater
+    assert 'validate_boji_update_compact_rule_dir "$BOJI_COMPACT_RULE_TARGET_DIR"' in updater
+    assert 'cp -f "$BOJI_COMPACT_RULE_BACKUP_DIR"/*.list' in updater
 
     expected_hashes = {
         SRC / "bin" / "core" / "clash.meta-linux-armv5-v1.14.5.gz":
@@ -466,6 +578,36 @@ echo 'filter scope cases: PASS'
         assert "PASS" in result.stdout
 
 
+def test_subconverter_stops_before_core_preflight() -> None:
+    online = (SRC / "scripts" / "clash_online_yaml4.sh").read_text(encoding="utf-8")
+    function = extract_shell_function(
+        online, "stop_subconverter_before_core_preflight"
+    )
+    with tempfile.TemporaryDirectory(
+        prefix="mc-boji-v2-memory-release-"
+    ) as temp_dir_text:
+        temp_dir = Path(temp_dir_text)
+        harness = temp_dir / "memory-release-test.sh"
+        harness.write_text(
+            "#!/bin/sh\n"
+            "boji_log() { printf '%s\\n' \"$*\"; }\n"
+            + function
+            + "\n"
+            + "sleep 30 &\n"
+            + "SUBCONVERTER_PID=$!\n"
+            + "original_pid=$SUBCONVERTER_PID\n"
+            + "stop_subconverter_before_core_preflight || exit 31\n"
+            + "[ -z \"$SUBCONVERTER_PID\" ] || exit 32\n"
+            + "if kill -0 \"$original_pid\" >/dev/null 2>&1; then exit 33; fi\n"
+            + "if stop_subconverter_before_core_preflight; then exit 34; fi\n"
+            + "echo 'SubConverter memory release: PASS'\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        result = run([str(SH), str(harness)])
+        assert "PASS" in result.stdout
+
+
 def test_direct_yaml_compatibility_path() -> None:
     direct_path = SRC / "scripts" / "clash_online_yaml.sh"
     direct = direct_path.read_text(encoding="utf-8")
@@ -484,6 +626,11 @@ def test_direct_yaml_compatibility_path() -> None:
     assert "VLESS将保留" in direct
     assert "/jffs/softcenter/bin/clash -t" in direct
     assert "mv -f \"$DIRECT_COMPAT_CANDIDATE\" \"$raw_yaml\"" in direct
+    prepare = extract_shell_function(direct, "prepare_direct_yaml_for_import")
+    converted_section = prepare[prepare.index("start_direct_subconverter") :]
+    assert converted_section.index("stop_direct_subconverter") < (
+        converted_section.index('validate_direct_core "$DIRECT_COMPAT_CANDIDATE"')
+    )
 
     direct_log = extract_shell_function(direct, "direct_log")
     scanner = extract_shell_function(direct, "count_direct_incompatible_proxies")
@@ -544,13 +691,15 @@ def main() -> None:
     assert (ROOT / ".git").is_dir(), "BoJi branch checkout is not a Git worktree"
     test_shell_syntax_and_encoding()
     test_filter_javascript()
+    test_compact_boji_rule_semantics()
     test_exact_residual_guard()
     test_exact_error_sanitizer()
     test_install_package_preflight()
     test_static_scope_and_immutable_binaries()
     test_exact_filter_scope()
+    test_subconverter_stops_before_core_preflight()
     test_direct_yaml_compatibility_path()
-    print("MerlinClash_BoJi_V1 local tests: PASS")
+    print("MerlinClash_BoJi_V2 local tests: PASS")
 
 
 if __name__ == "__main__":

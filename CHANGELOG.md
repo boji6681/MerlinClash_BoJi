@@ -1,5 +1,17 @@
 # Current Release
 
+## MerlinClash_BoJi_V2
+
+- 从 `MerlinClash_BoJi_V1` 的同一源码树继续维护，分支为 `BoJi_V2`，内部版本更新为 `20260812`，页面标题更新为 `Merlin Clash BoJi V2`。
+- 将波吉模板中226条连续同策略内联规则拆分为4个本地规则文件；模板入口由387降至165，展开后仍为原387条规则且字节顺序一致。
+- 安装器同时校验、复制和备份模板与4个压缩规则文件；任一文件缺失或校验异常即终止安装，避免不完整资源进入运行目录。
+- Clash-Yaml 直连兼容转换和本地 SubConverter 转换会把模板与压缩规则作为整体检查，异常时从本地保护副本成套恢复并重新校验。
+- 本地 SubConverter 完成配置生成后会先终止并回收精确子进程，再运行 Mihomo v1.14.5 导入前预检，降低两者同时驻留造成的内存峰值。
+- 修复在线 SC 规则更新仍按387条模板入口校验的问题；现在按165入口和4个规则文件恢复，并对恢复结果二次校验。
+- Mihomo Meta v1.14.5 ARMv5、ARM SubConverter、DNS/QUIC/TFO 兼容逻辑、`波吉专用`/`BoJi_` 标识及安装后软件中心元数据修复保持不变。
+- 按用户要求保留无害的可选旧版 `music` ipset 清理提示，本版本不修改 `uninstall.sh`。
+- 独立离线包：`MerlinClash_BoJi_20260812_V2.tar.gz`，`17,267,789` 字节，SHA-256 `1BA251210F18B5239848A43F3277C52D6E646120968B3C48D77764E51D991F6F`。
+
 ## MerlinClash_BoJi_V1
 
 - 基于公开仓库 `main` 提交 `95c556d6f2fb4ee8ba06b9b547cc069d0b7c7b66` 创建独立分支，不修改 `main`。

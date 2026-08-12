@@ -6627,7 +6627,7 @@ function getaclconfigsmax(){
 								<tr>
 									<td bgcolor="#4D595D" colspan="3" valign="top">
 										<div>&nbsp;</div>
-										<div class="formfonttitle">Merlin Clash V5</div>
+										<div class="formfonttitle">Merlin Clash BoJi V2</div>
 										<div style="float:right; width:15px; height:25px;margin-top:-20px">
 											<img id="return_btn" onclick="reload_Soft_Center();" align="right" style="cursor:pointer;position:absolute;margin-left:-30px;margin-top:-25px;" title="返回软件中心" src="/images/backprev.png" onMouseOver="this.src='/images/backprevclick.png'" onMouseOut="this.src='/images/backprev.png'"></img>
 										</div>
@@ -6635,7 +6635,7 @@ function getaclconfigsmax(){
 										<div class="SimpleNote" id="head_illustrate"><i></i>
 											<p class="ai_revision_title"><a href="https://github.com/boji6681/MerlinClash_BoJi" target="_blank" style="color:inherit;">Ai修正版</a></p>
 											<p>1.版本内核升级到Mihomo Meta v1.14.5 ARMv5</p>
-											<p>2.版本号：20260803（修正DNS并支持Vless等功能）</p>
+											<p>2.版本号：20260812（降低转换内存峰值并增强规则资源自愈）</p>
 											<p>3.本插件适用于固件版本 B5.1.2 至 B5.1.9</p>
 											<p>4.安装前请先卸载设备中已安装的Merlin Clash，并在重启路由器后安装本插件。</p>
 											<p id="dingyue2" style="display:none"></p>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the MerlinClash_BoJi_V1 source snapshot and offline package."""
+"""Verify the MerlinClash_BoJi_V2 source snapshot and offline package."""
 
 from __future__ import annotations
 
@@ -14,13 +14,13 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = REPO_ROOT / "src" / "merlinclash"
-PACKAGE = REPO_ROOT / "release" / "MerlinClash_BoJi_20260812_V1.tar.gz"
-PACKAGE_SHA256 = "A0AB32F27FF8AEB52760FD2C6CC0F68D29EEFF74B6D2F3D5E4E7C4C7559ECD64"
+PACKAGE = REPO_ROOT / "release" / "MerlinClash_BoJi_20260812_V2.tar.gz"
+PACKAGE_SHA256 = "1BA251210F18B5239848A43F3277C52D6E646120968B3C48D77764E51D991F6F"
 CORE_SHA256 = "3A08D9B4B829E15CFC337E902F6D07115ED040E90C9F3EE8BFF541F343C49752"
 SUBCONVERTER_SHA256 = "946A59A58A869E8EB86510A528E8B00626CCC94455582E2E207D357AA82F274F"
 UNINSTALL_SHA256 = "D0C0062ADDF441366BB6A660608E4726D8D3E35A2B9EFCD8FC038C19F10885D6"
-EXPECTED_SOURCE_FILES = 438
-EXPECTED_DIRECTORIES = 26
+EXPECTED_SOURCE_FILES = 442
+EXPECTED_DIRECTORIES = 27
 EXPECTED_EXECUTABLES = 75
 
 
@@ -120,6 +120,7 @@ def validate() -> dict[str, object]:
     postinstall_metadata = text("scripts/clash_postinstall_metadata.sh")
     converter = text("scripts/clash_online_yaml4.sh")
     direct = text("scripts/clash_online_yaml.sh")
+    updater = text("scripts/clash_update_sc.sh")
     launcher = text("bin/clash")
     clashconfig = text("clash/clashconfig.sh")
     filter_script = text("subconverter/snippets/core_v1145_compat_filter.js")
@@ -130,6 +131,13 @@ def validate() -> dict[str, object]:
     template_path = SOURCE_ROOT / "subconverter/ruleconfig/ACL4SSR_Online_Mini_MultiCountry.ini"
     template_bytes = template_path.read_bytes()
     template = template_bytes.decode("utf-8")
+    compact_dir = SOURCE_ROOT / "subconverter/snippets/boji_rules"
+    compact_hashes = {
+        "ChinaAI.list": "79D055D8567AE3F243F195CF6B5CBBDB8501557C6B41E6CDF17FC213E78D0CFC",
+        "GlobalAIPrimary.list": "F4BA82AF41193C6B3A485765A8BC9AF65239216A7594E4ADA8027699ACA890D1",
+        "GlobalAIRegional.list": "10C8F93833C0EF33E185ECC73727BE2E703C9D078FC7D29D37EF5937D812C291",
+        "GlobalMedia.list": "46F806DD59B18BE9277E63BA0B1914B85A6518FC6FB6EC224C906EFD2D25A55E",
+    }
     foreign_brand = "\u6dd8\u661f\u7f51"
     foreign_prefix = "T" + "XW_"
 
@@ -139,13 +147,35 @@ def validate() -> dict[str, object]:
         if line.startswith("custom_proxy_group=")
     }
     rule_count = sum(line.startswith("ruleset=") for line in template.splitlines())
+    expanded_rules: list[str] = []
+    compact_rule_count = 0
+    for line in template.splitlines():
+        if not line.startswith("ruleset="):
+            continue
+        match = re.fullmatch(
+            r"ruleset=([^,]+),snippets/boji_rules/([^/]+\.list)", line
+        )
+        if not match:
+            expanded_rules.append(line)
+            continue
+        group, name = match.groups()
+        rule_lines = [
+            item
+            for item in (compact_dir / name).read_text(encoding="utf-8").splitlines()
+            if item and not item.startswith("#")
+        ]
+        compact_rule_count += len(rule_lines)
+        expanded_rules.extend(f"ruleset={group},[]{item}" for item in rule_lines)
+    expanded_rules_sha256 = hashlib.sha256(
+        ("\n".join(expanded_rules) + "\n").encode("utf-8")
+    ).hexdigest().upper()
 
     checks = {
-        "version": version == "20260803",
-        "page_title": '<div class="formfonttitle">Merlin Clash V5</div>' in web,
+        "version": version == "20260812",
+        "page_title": '<div class="formfonttitle">Merlin Clash BoJi V2</div>' in web,
         "fixed_intro": (
             'href="https://github.com/boji6681/MerlinClash_BoJi"' in web
-            and "版本号：20260803" in web
+            and "版本号：20260812" in web
             and "3.本插件适用于固件版本 B5.1.2 至 B5.1.9" in web
         ),
         "dynamic_notice_unchanged": (
@@ -162,12 +192,29 @@ def validate() -> dict[str, object]:
             '/bin/sh /jffs/softcenter/scripts/clash_postinstall_metadata.sh' in installer
             and "sleep 5" in postinstall_metadata
             and 'dbus set softcenter_module_merlinclash_title="Merlin Clash"' in postinstall_metadata
-            and 'dbus set softcenter_module_merlinclash_version="20260803"' in postinstall_metadata
+            and 'dbus set softcenter_module_merlinclash_version="20260812"' in postinstall_metadata
         ),
         "boji_menu": web.count('>波吉专用</option>') == 2,
         "boji_prefix": converter.count('_name="BoJi_"') == 5,
         "boji_groups": groups == {"🚀节点选择", "♻️自动选择", "🔯故障转移"},
-        "boji_rules": rule_count == 387,
+        "boji_template_entries": rule_count == 165,
+        "boji_expanded_rules": (
+            compact_rule_count == 226
+            and len(expanded_rules) == 387
+            and expanded_rules_sha256
+            == "7E0661CDB9894249A12501DF4DEBAE86D5DB767C716A4DDF1BA09ABF9D07A968"
+        ),
+        "compact_rule_integrity": (
+            compact_dir.is_dir()
+            and {path.name for path in compact_dir.iterdir() if path.is_file()}
+            == set(compact_hashes)
+            and all(
+                sha256_file(compact_dir / name) == expected
+                and not (compact_dir / name).read_bytes().startswith(b"\xef\xbb\xbf")
+                and b"\r" not in (compact_dir / name).read_bytes()
+                for name, expected in compact_hashes.items()
+            )
+        ),
         "template_encoding": (
             not template_bytes.startswith(b"\xef\xbb\xbf")
             and b"\r" not in template_bytes
@@ -186,6 +233,30 @@ def validate() -> dict[str, object]:
             and '--data-urlencode "filter_script=path:$DIRECT_FILTER_FILE"' in direct
             and "validate_direct_group_coverage" in direct
         ),
+        "compact_resource_self_heal": (
+            'validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_SOURCE_DIR"' in installer
+            and 'validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_TARGET_DIR"' in installer
+            and 'validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_BACKUP_DIR"'
+            in installer
+            and 'cmp -s "$BOJI_RULE_TARGET" "$BOJI_RULE_BACKUP"' in installer
+            and "validate_direct_compact_rule_dir" in direct
+            and "validate_boji_compact_rule_dir" in converter
+            and "validate_boji_update_compact_rule_dir" in updater
+        ),
+        "subconverter_memory_release": (
+            "stop_subconverter_before_core_preflight || return 1" in converter
+            and converter.index("stop_subconverter_before_core_preflight || return 1")
+            < converter.index("/jffs/softcenter/bin/clash -t")
+            and 'kill -9 "$SUBCONVERTER_PID"' in converter
+            and "SubConverter已退出并释放内存" in converter
+        ),
+        "online_rule_update_165_fix": (
+            '[ "$template_rules" = "165" ]' in updater
+            and "BOJI_RULE_COUNT" not in updater
+            and 'cp -f "$BOJI_COMPACT_RULE_BACKUP_DIR"/*.list' in updater
+            and 'validate_boji_update_compact_rule_dir "$BOJI_COMPACT_RULE_TARGET_DIR"'
+            in updater
+        ),
         "core_preflight_and_diagnostics": (
             "MERLINCLASH_CORE_ERROR=" in launcher
             and "runtime-test-$$.yaml" in launcher
@@ -195,7 +266,7 @@ def validate() -> dict[str, object]:
         ),
         "install_filter_integrity": (
             "BOJI_FILTER_EXPECTED_MD5=a1f51a8a42377a0aeff98b08d9a7326d" in installer
-            and "DIRECT_YAML_EXPECTED_MD5=509a8b39241d312ea28a0888b6cf817f" in installer
+            and "DIRECT_YAML_EXPECTED_MD5=9a14b8b0e78a5eb2ff8541b325a31b9d" in installer
             and 'cp -f "$BOJI_FILTER_SOURCE" "$BOJI_FILTER_TARGET"' in installer
         ),
         "redir_host": "enhanced-mode: redir-host" in redir and "enhanced-mode: redir-host" in bypass,
@@ -243,7 +314,9 @@ def validate() -> dict[str, object]:
     archive = verify_archive()
     return {
         "version": version,
-        "rules": rule_count,
+        "template_entries": rule_count,
+        "expanded_rules": len(expanded_rules),
+        "expanded_rules_sha256": expanded_rules_sha256,
         "custom_groups": sorted(groups),
         "source_files": sum(path.is_file() for path in SOURCE_ROOT.rglob("*")),
         "core_sha256": CORE_SHA256,

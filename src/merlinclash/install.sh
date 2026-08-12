@@ -15,8 +15,9 @@ module=${DIR##*/}
 BOJI_FILTER_SOURCE=${DIR}/subconverter/snippets/core_v1145_compat_filter.js
 BOJI_PREF_SOURCE=${DIR}/subconverter/pref.example.toml
 BOJI_FILTER_EXPECTED_MD5=a1f51a8a42377a0aeff98b08d9a7326d
+BOJI_COMPACT_RULE_SOURCE_DIR=${DIR}/subconverter/snippets/boji_rules
 DIRECT_YAML_SOURCE=${DIR}/scripts/clash_online_yaml.sh
-DIRECT_YAML_EXPECTED_MD5=509a8b39241d312ea28a0888b6cf817f
+DIRECT_YAML_EXPECTED_MD5=9a14b8b0e78a5eb2ff8541b325a31b9d
 LINUX_VER=$(uname -r|awk -F"." '{print $1$2}')
 mcinstall=$(dbus get softcenter_module_merlinclash_install)
 me=$(dbus get merlinclash_enable)
@@ -91,38 +92,60 @@ read_ruleset_limit_value(){
 	sed -n 's/^[[:space:]]*max_allowed_rulesets[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$1" | head -n 1
 }
 
-validate_boji_v1_package_inputs(){
+validate_boji_compact_rule_dir(){
+	rule_dir=$1
+	for rule_spec in \
+		"ChinaAI.list:fb3751a3bb90f949b19f3597a61c3172" \
+		"GlobalAIPrimary.list:eef8f0c76c92d4cd92924345f19a7df0" \
+		"GlobalAIRegional.list:a5eaff9693fc8b87c2114e56de811a0f" \
+		"GlobalMedia.list:8812f36334914c8ceb532e6ca9820a40"; do
+		rule_name=${rule_spec%%:*}
+		rule_expected_md5=${rule_spec#*:}
+		rule_file=${rule_dir}/${rule_name}
+		[ -s "$rule_file" ] || return 1
+		rule_md5_line=$(md5sum "$rule_file" 2>/dev/null)
+		rule_md5=${rule_md5_line%% *}
+		[ "$rule_md5" = "$rule_expected_md5" ] || return 1
+	done
+	return 0
+}
+
+validate_boji_v2_package_inputs(){
 	if [ ! -s "$DIRECT_YAML_SOURCE" ]; then
-		echo_date "BoJi V1安装前校验失败：安装包内缺少Clash-Yaml兼容下载脚本。"
+		echo_date "BoJi V2安装前校验失败：安装包内缺少Clash-Yaml兼容下载脚本。"
 		return 1
 	fi
 	DIRECT_YAML_SOURCE_MD5_LINE=$(md5sum "$DIRECT_YAML_SOURCE" 2>/dev/null)
 	DIRECT_YAML_SOURCE_MD5=${DIRECT_YAML_SOURCE_MD5_LINE%% *}
 	if [ "$DIRECT_YAML_SOURCE_MD5" != "$DIRECT_YAML_EXPECTED_MD5" ]; then
-		echo_date "BoJi V1安装前校验失败：Clash-Yaml兼容脚本校验值异常，期望${DIRECT_YAML_EXPECTED_MD5}，实际${DIRECT_YAML_SOURCE_MD5:-无法读取}。"
+		echo_date "BoJi V2安装前校验失败：Clash-Yaml兼容脚本校验值异常，期望${DIRECT_YAML_EXPECTED_MD5}，实际${DIRECT_YAML_SOURCE_MD5:-无法读取}。"
 		return 1
 	fi
 	if [ ! -s "$BOJI_FILTER_SOURCE" ]; then
-		echo_date "BoJi V1安装前校验失败：安装包内缺少内核兼容过滤脚本。"
+		echo_date "BoJi V2安装前校验失败：安装包内缺少内核兼容过滤脚本。"
 		return 1
 	fi
 	BOJI_FILTER_SOURCE_MD5_LINE=$(md5sum "$BOJI_FILTER_SOURCE" 2>/dev/null)
 	BOJI_FILTER_SOURCE_MD5=${BOJI_FILTER_SOURCE_MD5_LINE%% *}
 	if [ "$BOJI_FILTER_SOURCE_MD5" != "$BOJI_FILTER_EXPECTED_MD5" ]; then
-		echo_date "BoJi V1安装前校验失败：过滤脚本校验值异常，期望${BOJI_FILTER_EXPECTED_MD5}，实际${BOJI_FILTER_SOURCE_MD5:-无法读取}。"
+		echo_date "BoJi V2安装前校验失败：过滤脚本校验值异常，期望${BOJI_FILTER_EXPECTED_MD5}，实际${BOJI_FILTER_SOURCE_MD5:-无法读取}。"
 		return 1
 	fi
 	BOJI_SOURCE_TOKEN=$(sed -n 's/^[[:space:]]*api_access_token[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$BOJI_PREF_SOURCE" | head -n 1)
 	BOJI_SOURCE_GLOBAL_FILTER=$(read_enable_filter_value "$BOJI_PREF_SOURCE")
 	if [ "$BOJI_SOURCE_TOKEN" != "password" ]; then
-		echo_date "BoJi V1安装前校验失败：安装包内SubConverter访问令牌不是预期值。"
+		echo_date "BoJi V2安装前校验失败：安装包内SubConverter访问令牌不是预期值。"
 		return 1
 	fi
 	if [ "$BOJI_SOURCE_GLOBAL_FILTER" != "false" ]; then
-		echo_date "BoJi V1安装前校验失败：安装包内SubConverter全局过滤状态为${BOJI_SOURCE_GLOBAL_FILTER:-未读取}，应为false。"
+		echo_date "BoJi V2安装前校验失败：安装包内SubConverter全局过滤状态为${BOJI_SOURCE_GLOBAL_FILTER:-未读取}，应为false。"
 		return 1
 	fi
-	echo_date "BoJi V1安装前校验通过：Clash-Yaml兼容脚本、过滤脚本及SubConverter配置完整。"
+	if ! validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_SOURCE_DIR"; then
+		echo_date "BoJi V2安装前校验失败：安装包内波吉压缩规则文件缺失或校验值异常。"
+		return 1
+	fi
+	echo_date "BoJi V2安装前校验通过：Clash-Yaml兼容脚本、过滤脚本、165项压缩模板及SubConverter配置完整。"
 	return 0
 }
 
@@ -160,7 +183,7 @@ install_now(){
 		#[ -f "/jffs/softcenter/merlinclash/clashconfig.sh" ] && sh /jffs/softcenter/merlinclash/clashconfig.sh stop
 		exit_install 0
 	fi
-	if ! validate_boji_v1_package_inputs; then
+	if ! validate_boji_v2_package_inputs; then
 		echo_date "安装包内容未通过预检，未清理现有Merlin Clash文件。"
 		echo "XU6J03M6"
 		exit 1
@@ -300,8 +323,11 @@ install_now(){
 	BOJI_RULE_BACKUP=/jffs/softcenter/merlinclash/conf/ACL4SSR_Online_Mini_MultiCountry_BoJi.ini
 	BOJI_PREF_TARGET=/jffs/softcenter/merlinclash/subconverter/pref.example.toml
 	BOJI_FILTER_TARGET=/jffs/softcenter/merlinclash/subconverter/snippets/core_v1145_compat_filter.js
+	BOJI_COMPACT_RULE_TARGET_DIR=/jffs/softcenter/merlinclash/subconverter/snippets/boji_rules
+	BOJI_COMPACT_RULE_BACKUP_DIR=/jffs/softcenter/merlinclash/conf/BoJi_rules
 	if ! mkdir -p /jffs/softcenter/merlinclash/subconverter/ruleconfig \
-		/jffs/softcenter/merlinclash/subconverter/snippets; then
+		/jffs/softcenter/merlinclash/subconverter/snippets \
+		"$BOJI_COMPACT_RULE_TARGET_DIR" "$BOJI_COMPACT_RULE_BACKUP_DIR"; then
 		echo_date "波吉专用目录创建失败，安装已终止！"
 		echo "XU6J03M6"
 		exit 1
@@ -309,6 +335,11 @@ install_now(){
 	cp -f "$BOJI_RULE_SOURCE" "$BOJI_RULE_TARGET"
 	if ! cp -f "$BOJI_FILTER_SOURCE" "$BOJI_FILTER_TARGET"; then
 		echo_date "波吉专用兼容过滤脚本复制失败，安装已终止！"
+		echo "XU6J03M6"
+		exit 1
+	fi
+	if ! cp -f "$BOJI_COMPACT_RULE_SOURCE_DIR"/*.list "$BOJI_COMPACT_RULE_TARGET_DIR"/; then
+		echo_date "波吉压缩规则文件复制失败，安装已终止！"
 		echo "XU6J03M6"
 		exit 1
 	fi
@@ -321,10 +352,15 @@ install_now(){
 	BOJI_SUBSCRIPTION_PROXY=$(sed -n 's/^[[:space:]]*proxy_subscription[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$BOJI_PREF_TARGET" | head -n 1)
 	BOJI_API_ACCESS_TOKEN=$(sed -n 's/^[[:space:]]*api_access_token[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$BOJI_PREF_TARGET" | head -n 1)
 	BOJI_GLOBAL_FILTER=$(read_enable_filter_value "$BOJI_PREF_TARGET")
-	if [ "$BOJI_FIRST_HEX" = "efbbbf" ] || [ "$BOJI_FIRST_LINE" != "[custom]" ] || grep -q "$BOJI_CR" "$BOJI_RULE_TARGET" || [ "$BOJI_GROUP_COUNT" != "3" ] || [ "$BOJI_RULE_COUNT" != "387" ] || ! grep -q 'https://www.apple.com/library/test/success.html' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.1\.1\.1/32,no-resolve$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.0\.0\.1/32,no-resolve$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]FINAL$' "$BOJI_RULE_TARGET" || grep -q '^ruleset=GLOBAL,\[\]FINAL$' "$BOJI_RULE_TARGET"; then
-		echo_date "波吉专用模板安装校验失败：自定义分组${BOJI_GROUP_COUNT}/3，规则${BOJI_RULE_COUNT}/387、可信DNS或代理兜底规则缺失"
+	if [ "$BOJI_FIRST_HEX" = "efbbbf" ] || [ "$BOJI_FIRST_LINE" != "[custom]" ] || grep -q "$BOJI_CR" "$BOJI_RULE_TARGET" || [ "$BOJI_GROUP_COUNT" != "3" ] || [ "$BOJI_RULE_COUNT" != "165" ] || ! grep -q 'https://www.apple.com/library/test/success.html' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.1\.1\.1/32,no-resolve$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.0\.0\.1/32,no-resolve$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=♻️自动选择,snippets/boji_rules/GlobalMedia\.list$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,snippets/boji_rules/GlobalAIPrimary\.list$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=DIRECT,snippets/boji_rules/ChinaAI\.list$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,snippets/boji_rules/GlobalAIRegional\.list$' "$BOJI_RULE_TARGET" || ! grep -q '^ruleset=🚀节点选择,\[\]FINAL$' "$BOJI_RULE_TARGET" || grep -q '^ruleset=GLOBAL,\[\]FINAL$' "$BOJI_RULE_TARGET"; then
+		echo_date "波吉专用模板安装校验失败：自定义分组${BOJI_GROUP_COUNT}/3，模板入口${BOJI_RULE_COUNT}/165、压缩规则引用、可信DNS或代理兜底规则缺失"
 		echo_date "模板编码要求：无UTF-8 BOM、首行为[custom]、仅LF换行；检测首字节${BOJI_FIRST_HEX}。"
 		echo_date "为防止继续生成旧版多分组配置，安装已终止！"
+		echo "XU6J03M6"
+		exit 1
+	fi
+	if ! validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_TARGET_DIR"; then
+		echo_date "波吉压缩规则安装校验失败：目标文件缺失或校验值异常。"
 		echo "XU6J03M6"
 		exit 1
 	fi
@@ -362,9 +398,17 @@ install_now(){
 		echo "XU6J03M6"
 		exit 1
 	fi
-	cp -f "$BOJI_RULE_TARGET" "$BOJI_RULE_BACKUP"
+	if ! cp -f "$BOJI_RULE_TARGET" "$BOJI_RULE_BACKUP" || \
+		! cp -f "$BOJI_COMPACT_RULE_TARGET_DIR"/*.list "$BOJI_COMPACT_RULE_BACKUP_DIR"/ || \
+		! cmp -s "$BOJI_RULE_TARGET" "$BOJI_RULE_BACKUP" || \
+		! validate_boji_compact_rule_dir "$BOJI_COMPACT_RULE_BACKUP_DIR"; then
+		echo_date "波吉专用模板或压缩规则保护副本写入校验失败，安装已终止！"
+		echo "XU6J03M6"
+		exit 1
+	fi
 	chmod 644 "$BOJI_RULE_BACKUP"
-	echo_date "波吉专用模板安装校验通过：3个自定义分组 + 内置GLOBAL，387条规则，可信DNS及FINAL强制代理，SubConverter规则集上限${BOJI_RULESET_LIMIT}，已安装v1.14.5协议兼容过滤"
+	chmod 644 "$BOJI_COMPACT_RULE_BACKUP_DIR"/*.list
+	echo_date "波吉专用模板安装校验通过：3个自定义分组 + 内置GLOBAL，165个模板入口承载原387条规则，可信DNS及FINAL强制代理，SubConverter规则集上限${BOJI_RULESET_LIMIT}，已安装v1.14.5协议兼容过滤"
 	[ ! -L "/jffs/softcenter/bin/subconverter" ] && ln -sf /jffs/softcenter/merlinclash/subconverter/subconverter /jffs/softcenter/bin/subconverter	
 
 	#koolproxy

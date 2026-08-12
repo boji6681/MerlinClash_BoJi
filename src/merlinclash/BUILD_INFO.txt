@@ -1,6 +1,6 @@
-Merlin Clash BoJi V1
+Merlin Clash BoJi V2
 
-Version: 20260803
+Version: 20260812
 Target: ASUS SBRAC3200P-R1, ARM, firmware B5.1.2 through B5.1.9
 Core: Mihomo Meta v1.14.5 ARMv5
 
@@ -16,6 +16,8 @@ Runtime behavior:
 - Startup diagnostics expose credential-safe compatibility reasons without changing the core binary.
 - DNS proxy fragments in the temporary runtime YAML follow the active final policy group.
 - Persisted subscription YAML files are not modified by runtime compatibility handling.
-- The BoJi converter template contains 387 rules and 3 custom policy groups.
+- The BoJi converter template uses 165 entries plus 4 local compact rule files to preserve all 387 rules in exact order.
+- Local SubConverter is stopped and reaped before the Mihomo pre-import test to avoid overlapping memory peaks.
+- Installer, direct/local conversion, and online rule updates validate and self-heal the template and compact rule files together.
 - Scheduled subscription update runs at 06:00 and plugin restart runs at 06:10.
 - The legacy optional `music` ipset cleanup warning remains intentionally unfixed.

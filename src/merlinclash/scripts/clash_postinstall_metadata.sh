@@ -7,4 +7,4 @@ source /jffs/softcenter/scripts/base.sh
 sleep 5
 
 dbus set softcenter_module_merlinclash_title="Merlin Clash"
-dbus set softcenter_module_merlinclash_version="20260803"
+dbus set softcenter_module_merlinclash_version="20260812"

@@ -9,6 +9,47 @@ get(){
 	a=$(echo $(dbus get $1))
 	echo $a
 }
+
+validate_boji_update_template_file(){
+	template_file=$1
+	[ -s "$template_file" ] || return 1
+	first_hex=$(od -An -tx1 -N3 "$template_file" 2>/dev/null | tr -d ' \n')
+	[ "$first_hex" != "efbbbf" ] || return 1
+	first_line=$(sed -n '1p' "$template_file" | tr -d '\r')
+	[ "$first_line" = "[custom]" ] || return 1
+	cr_char=$(printf '\r')
+	grep -q "$cr_char" "$template_file" && return 1
+	template_groups=$(grep -c '^custom_proxy_group=' "$template_file")
+	template_rules=$(grep -c '^ruleset=' "$template_file")
+	[ "$template_groups" = "3" ] && [ "$template_rules" = "165" ] && \
+		grep -q '^ruleset=♻️自动选择,snippets/boji_rules/GlobalMedia\.list$' "$template_file" && \
+		grep -q '^ruleset=🚀节点选择,snippets/boji_rules/GlobalAIPrimary\.list$' "$template_file" && \
+		grep -q '^ruleset=DIRECT,snippets/boji_rules/ChinaAI\.list$' "$template_file" && \
+		grep -q '^ruleset=🚀节点选择,snippets/boji_rules/GlobalAIRegional\.list$' "$template_file" && \
+		grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.1\.1\.1/32,no-resolve$' "$template_file" && \
+		grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.0\.0\.1/32,no-resolve$' "$template_file" && \
+		grep -q '^ruleset=🚀节点选择,\[\]FINAL$' "$template_file" && \
+		! grep -q '^ruleset=GLOBAL,\[\]FINAL$' "$template_file"
+}
+
+validate_boji_update_compact_rule_dir(){
+	rule_dir=$1
+	for rule_spec in \
+		"ChinaAI.list:fb3751a3bb90f949b19f3597a61c3172" \
+		"GlobalAIPrimary.list:eef8f0c76c92d4cd92924345f19a7df0" \
+		"GlobalAIRegional.list:a5eaff9693fc8b87c2114e56de811a0f" \
+		"GlobalMedia.list:8812f36334914c8ceb532e6ca9820a40"; do
+		rule_name=${rule_spec%%:*}
+		rule_expected_md5=${rule_spec#*:}
+		rule_file=${rule_dir}/${rule_name}
+		[ -s "$rule_file" ] || return 1
+		rule_md5_line=$(md5sum "$rule_file" 2>/dev/null)
+		rule_md5=${rule_md5_line%% *}
+		[ "$rule_md5" = "$rule_expected_md5" ] || return 1
+	done
+	return 0
+}
+
 url_main="https://raw.githubusercontent.com/flyhigherpi/merlinclash_clash_related/master/subconverter_rules"
 url_cdn="https://raw.iqiq.io/flyhigherpi/merlinclash_clash_related/master/subconverter_rules"
 yamlname=$(get merlinclash_yamlsel)
@@ -206,16 +247,22 @@ move_scrule(){
 		# 在线规则包可能包含不同分组结构，更新后必须恢复本机波吉专用模板。
 		BOJI_RULE_BACKUP=/jffs/softcenter/merlinclash/conf/ACL4SSR_Online_Mini_MultiCountry_BoJi.ini
 		BOJI_RULE_TARGET=/jffs/softcenter/merlinclash/subconverter/ruleconfig/ACL4SSR_Online_Mini_MultiCountry.ini
-		BOJI_FIRST_HEX=$(od -An -tx1 -N3 "$BOJI_RULE_BACKUP" 2>/dev/null | tr -d ' \n')
-		BOJI_FIRST_LINE=$(sed -n '1p' "$BOJI_RULE_BACKUP" | tr -d '\r')
-		BOJI_CR=$(printf '\r')
-		BOJI_GROUP_COUNT=$(grep -c '^custom_proxy_group=' "$BOJI_RULE_BACKUP" 2>/dev/null)
-		BOJI_RULE_COUNT=$(grep -c '^ruleset=' "$BOJI_RULE_BACKUP" 2>/dev/null)
-		if [ "$BOJI_FIRST_HEX" != "efbbbf" ] && [ "$BOJI_FIRST_LINE" = "[custom]" ] && ! grep -q "$BOJI_CR" "$BOJI_RULE_BACKUP" && [ "$BOJI_GROUP_COUNT" = "3" ] && [ "$BOJI_RULE_COUNT" = "387" ] && grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.1\.1\.1/32,no-resolve$' "$BOJI_RULE_BACKUP" && grep -q '^ruleset=🚀节点选择,\[\]IP-CIDR,1\.0\.0\.1/32,no-resolve$' "$BOJI_RULE_BACKUP" && grep -q '^ruleset=🚀节点选择,\[\]FINAL$' "$BOJI_RULE_BACKUP" && ! grep -q '^ruleset=GLOBAL,\[\]FINAL$' "$BOJI_RULE_BACKUP"; then
-			cp -f "$BOJI_RULE_BACKUP" "$BOJI_RULE_TARGET"
-			echo_date "已恢复波吉专用本地模板，阻止在线规则包覆盖。" >> $LOG_FILE
+		BOJI_COMPACT_RULE_BACKUP_DIR=/jffs/softcenter/merlinclash/conf/BoJi_rules
+		BOJI_COMPACT_RULE_TARGET_DIR=/jffs/softcenter/merlinclash/subconverter/snippets/boji_rules
+		if validate_boji_update_template_file "$BOJI_RULE_BACKUP" && validate_boji_update_compact_rule_dir "$BOJI_COMPACT_RULE_BACKUP_DIR"; then
+			if ! mkdir -p "$BOJI_COMPACT_RULE_TARGET_DIR" || \
+				! cp -f "$BOJI_RULE_BACKUP" "$BOJI_RULE_TARGET" || \
+				! cp -f "$BOJI_COMPACT_RULE_BACKUP_DIR"/*.list "$BOJI_COMPACT_RULE_TARGET_DIR"/; then
+				echo_date "波吉专用模板或压缩规则恢复失败，停止规则更新！" >> $LOG_FILE
+				exit 1
+			fi
+			if ! validate_boji_update_template_file "$BOJI_RULE_TARGET" || ! validate_boji_update_compact_rule_dir "$BOJI_COMPACT_RULE_TARGET_DIR"; then
+				echo_date "波吉专用模板或压缩规则恢复后校验失败，停止规则更新！" >> $LOG_FILE
+				exit 1
+			fi
+			echo_date "已恢复波吉专用本地模板及4个压缩规则文件，阻止在线规则包覆盖。" >> $LOG_FILE
 		else
-			echo_date "波吉专用本地模板备份无效，停止规则更新以避免恢复旧13组模板！" >> $LOG_FILE
+			echo_date "波吉专用本地模板或压缩规则备份无效，停止规则更新以避免恢复旧13组模板！" >> $LOG_FILE
 			exit 1
 		fi
 		chmod +x /jffs/softcenter/merlinclash/subconverter/rules/*
